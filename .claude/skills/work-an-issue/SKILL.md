@@ -25,17 +25,34 @@ with a test or a command, and close it with one PR.
 7. **Cardano specifics come from the `cardano-dev-skills` plugin**
    (`write-validator`, `build-transaction`, `debug-transaction`,
    `setup-devnet`), not from memory: the tooling changes fast.
-8. **Review your diff.** `/code-review`. For validators, also `review-contract`.
+8. **Code review by a fresh agent.** Whoever wrote the code doesn't review
+   it. Launch a subagent with the Agent tool, `subagent_type:
+   "general-purpose"`. Never use `"fork"`, because a fork inherits the author's
+   context. Give it the issue number, the spec files involved and the branch,
+   and ask it to run `/code-review` on `git diff main...HEAD`. For
+   validators, it also runs `review-contract`. Fix each finding, or say in
+   the PR why it stays.
 9. **Open the PR.**
    - Title: the issue title.
-   - Body: what changed, how you tested it (the exact commands), and
-     `Closes #<n>`.
+   - Body: what changed, how you tested it (the exact commands), the review
+     findings and what happened to each, and `Closes #<n>`.
+   - A **Decisions to approve** section: at most five, in plain language for
+     someone who doesn't know Cardano. For each one, say what we chose, what
+     we gave up, and who loses money or time if it's wrong. Leave out what a
+     reviewer can check in the code.
    - Tick the Done-when boxes the PR satisfies.
-   - Ask a teammate to review. Nobody merges their own PR.
+10. **Decisions review, then self-merge.** The human who owns the issue reads
+    the Decisions section and approves it or asks for changes. A change goes
+    back to step 5. Once it's approved and CI is green, the owner merges:
+    `gh pr merge <n> --merge --delete-branch`. Nobody waits for a cross
+    review.
 
 ## Rules
 
 - One issue, one PR. Unrelated fixes go in their own PR.
+- Stacked PRs: before merging the parent with `--delete-branch`, retarget the
+  child to `main` (`gh pr edit <child> --base main`). Deleting the base branch
+  closes the child PR, and a closed PR can't be retargeted.
 - Keep script names and parameter shapes in `blueprint/plutus.json` stable;
   other tracks bind to them.
 - Secrets live in gitignored `.env` files only. `.env.example` lists the keys
