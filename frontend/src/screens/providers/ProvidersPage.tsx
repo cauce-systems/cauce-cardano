@@ -38,7 +38,9 @@ export function ProvidersPage({ adapter = providersAdapter }: { adapter?: Provid
 
   // Open the top earner until someone picks one, so the detail is never empty.
   const providers = report?.providers ?? [];
-  const current = selected ?? [...providers].sort((a, b) => (b.earnedLovelace > a.earnedLovelace ? 1 : -1))[0]?.id;
+  const current =
+    selected ??
+    providers.reduce<ProviderSummary | undefined>((top, p) => (!top || p.earnedLovelace > top.earnedLovelace ? p : top), undefined)?.id;
 
   useEffect(() => {
     if (chosen.current) detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -100,7 +102,7 @@ export function ProvidersPage({ adapter = providersAdapter }: { adapter?: Provid
 
       {current && (
         <div ref={detailRef} className="scroll-mt-4">
-          <ProviderDetailCard adapter={adapter} id={current} asOf={report?.asOf ?? 0} sample={sample} />
+          <ProviderDetailCard adapter={adapter} id={current} cauceFeeBps={report?.cauceFeeBps ?? 0} sample={sample} />
         </div>
       )}
     </Page>
@@ -159,17 +161,24 @@ function Totals({ providers }: { providers: readonly ProviderSummary[] }) {
   return (
     <MetricGroup title="All providers" columns={4}>
       <Metric label="Paid calls" value={t.paidCalls.toLocaleString("en-US")} detail={`across ${active} of ${providers.length} providers`} />
-      <Metric label="Earned" value={formatAda(t.earnedLovelace, 0)} detail="Signed vouchers, all tabs" compact />
+      <Metric label="Earned" value={formatAda(t.earnedLovelace)} detail="Signed vouchers, all tabs" compact />
       <Metric
         label="Claimed"
-        value={formatAda(t.claimedLovelace, 0)}
-        detail={`${formatAda(t.receivedLovelace, 0)} paid out after Cauce's fee`}
+        value={formatAda(t.claimedLovelace)}
+        detail={`${formatAda(t.receivedLovelace)} paid out after Cauce's fee`}
         compact
       />
       <Metric
         label="Unclaimed"
-        value={formatAda(t.unclaimedLovelace, 0)}
-        detail={t.expiringLovelace > 0n ? `${formatAda(t.expiringLovelace)} on tabs expiring within 24 h` : "Waiting for the next batch claim"}
+        value={formatAda(t.unclaimedLovelace)}
+        detail={
+          [
+            t.expiringLovelace > 0n ? `${formatAda(t.expiringLovelace)} on tabs expiring within 24 h` : "Waiting for the next batch claim",
+            t.lapsedLovelace > 0n ? `${formatAda(t.lapsedLovelace)} lapsed on expired tabs` : undefined,
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        }
         compact
       />
     </MetricGroup>

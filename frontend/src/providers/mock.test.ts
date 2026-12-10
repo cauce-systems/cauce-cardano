@@ -22,6 +22,7 @@ describe("mock providers", () => {
     expect(providers.some((p) => p.claimedLovelace > 0n && p.unclaimedLovelace > 0n)).toBe(true);
     expect(providers.some((p) => p.paidCalls === 0)).toBe(true);
     expect(providers.some((p) => p.expiringLovelace > 0n)).toBe(true);
+    expect(providers.some((p) => p.lapsedLovelace > 0n)).toBe(true);
   });
 
   it("claims in batches of at least 100 ADA, so Cauce's 1% clears the min-UTxO (#21)", async () => {
@@ -30,6 +31,13 @@ describe("mock providers", () => {
     for (const p of providers) {
       for (const c of (await adapter.getProvider(p.id)).claims) expect(c.amountLovelace).toBeGreaterThanOrEqual(100_000_000n);
     }
+  });
+
+  it("without a fixed clock, every read is as of now", async () => {
+    const adapter = createMockProviders();
+    const before = Date.now();
+    expect((await adapter.listProviders()).asOf).toBeGreaterThanOrEqual(before);
+    expect((await adapter.getProvider("llm")).asOf).toBeGreaterThanOrEqual(before);
   });
 
   it("has no explorer link for a sample transaction", () => {

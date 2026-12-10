@@ -49,6 +49,7 @@ interface ProviderSpec {
   // lovelace per call, given a random number in [0, 1)
   price: (r: number) => bigint;
   // tabs agents opened with it: prepaid ADA, days ago, calls served, days to expiry from now
+  // expiresInHours from now; negative for a tab that already expired.
   tabs: readonly { agent: number; prepaidAda: number; openedDaysAgo: number; calls: number; expiresInHours?: number }[];
 }
 
@@ -84,6 +85,8 @@ const PROVIDERS: readonly ProviderSpec[] = [
     tabs: [
       { agent: 1, prepaidAda: 800, openedDaysAgo: 10, calls: 905 },
       { agent: 2, prepaidAda: 300, openedDaysAgo: 2, calls: 140 },
+      // Expired with a few calls never claimed: lapsed, the owner closes it.
+      { agent: 0, prepaidAda: 60, openedDaysAgo: 14, calls: 70, expiresInHours: -3 * 24 },
     ],
   },
   {
@@ -122,8 +125,9 @@ function build(now: number, seed: number) {
       const prepaid = BigInt(t.prepaidAda) * ADA;
       const opened = now - t.openedDaysAgo * DAY;
       const expiry = t.expiresInHours !== undefined ? now + t.expiresInHours * HOUR : opened + 30 * DAY;
-      // Busier lately: times drawn towards now.
-      const times = Array.from({ length: t.calls }, () => opened + Math.sqrt(rand()) * (now - opened - 60_000)).sort(
+      // Busier lately: times drawn towards the end. Nothing after expiry.
+      const end = Math.min(now, expiry) - 60_000;
+      const times = Array.from({ length: t.calls }, () => opened + Math.sqrt(rand()) * (end - opened)).sort(
         (a, b) => a - b,
       );
       let voucher = 0n;
@@ -136,7 +140,7 @@ function build(now: number, seed: number) {
         const resource = spec.resources[Math.floor(rand() * spec.resources.length)]!;
         calls.push({ id: `${tabKey(ref)}/${calls.length}`, at: Math.round(at), tab: ref, resource, priceLovelace: price, voucherLovelace: voucher });
         const claimAt = Math.round(at + 7 * 60_000);
-        if (voucher - claimed >= CLAIM_BATCH && claimAt < now) {
+        if (voucher - claimed >= CLAIM_BATCH && claimAt < Math.min(now, expiry)) {
           const delta = voucher - claimed;
           const { cauceFee, payee: toPayee } = claimSplit(delta, CAUCE_FEE_BPS);
           claims.push({
@@ -145,6 +149,7 @@ function build(now: number, seed: number) {
             tab: ref,
             voucherLovelace: voucher,
             amountLovelace: delta,
+            cauceFeeBps: CAUCE_FEE_BPS,
             cauceFeeLovelace: cauceFee,
             payeeLovelace: toPayee,
           });
@@ -165,17 +170,22 @@ function build(now: number, seed: number) {
     claims.sort((a, b) => b.at - a.at);
     const sum = (xs: readonly bigint[]) => xs.reduce((s, x) => s + x, 0n);
     const open = tabs.filter((t) => t.expiry > now);
+    const expired = tabs.filter((t) => t.expiry <= now);
+    const owed = (ts: readonly Tab[]) => sum(ts.map((t) => t.voucherLovelace - t.claimedLovelace));
     const earned = sum(tabs.map((t) => t.voucherLovelace));
     const claimedTotal = sum(tabs.map((t) => t.claimedLovelace));
 
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
+    // Local calendar days, stepped with setDate so a clock change doesn't
+    // shift the bins.
     const callsPerDay = Array.from({ length: 7 }, (_, i) => {
-      const start = today.getTime() - (6 - i) * DAY;
-      const end = start + DAY;
+      const start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      start.setDate(start.getDate() - (6 - i));
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
       return {
-        day: i === 6 ? "Today" : new Date(start).toLocaleDateString("en-US", { weekday: "short" }),
-        calls: calls.filter((c) => c.at >= start && c.at < end).length,
+        day: i === 6 ? "Today" : start.toLocaleDateString("en-US", { weekday: "short" }),
+        calls: calls.filter((c) => c.at >= start.getTime() && c.at < end.getTime()).length,
       };
     });
 
@@ -188,12 +198,12 @@ function build(now: number, seed: number) {
       earnedLovelace: earned,
       claimedLovelace: claimedTotal,
       receivedLovelace: claimedTotal - sum(claims.map((c) => c.cauceFeeLovelace)),
-      unclaimedLovelace: earned - claimedTotal,
-      expiringLovelace: sum(
-        open.filter((t) => t.expiry <= now + EXPIRING_SOON_MS).map((t) => t.voucherLovelace - t.claimedLovelace),
-      ),
+      unclaimedLovelace: owed(open),
+      lapsedLovelace: owed(expired),
+      expiringLovelace: owed(open.filter((t) => t.expiry <= now + EXPIRING_SOON_MS)),
       openTabs: open.length,
       lastCallAt: calls[0]?.at,
+      asOf: now,
       tabs,
       recentCalls: calls.slice(0, RECENT_LIMIT),
       claims,
@@ -204,26 +214,32 @@ function build(now: number, seed: number) {
 }
 
 function summary(d: ProviderDetail): ProviderSummary {
-  const { tabs: _t, recentCalls: _r, claims: _c, callsPerDay: _d, ...rest } = d;
+  const { asOf: _a, tabs: _t, recentCalls: _r, claims: _c, callsPerDay: _d, ...rest } = d;
   return rest;
 }
 
 export function createMockProviders({
-  now = Date.now(),
+  // A fixed clock for tests. Without it every read is as of the moment it's
+  // made, so the sample history follows the real time.
+  now,
   seed = 24,
   // How long a read takes, so the skeletons show.
   delayMs = 0,
 }: { now?: number; seed?: number; delayMs?: number } = {}): ProvidersAdapter {
-  const details = build(now, seed);
+  const read = () => {
+    const at = now ?? Date.now();
+    return { at, details: build(at, seed) };
+  };
   const wait = () => new Promise((resolve) => setTimeout(resolve, delayMs));
   return {
     async listProviders() {
       await wait();
-      return { source: "sample", asOf: now, cauceFeeBps: CAUCE_FEE_BPS, providers: [...details.values()].map(summary) };
+      const { at, details } = read();
+      return { source: "sample", asOf: at, cauceFeeBps: CAUCE_FEE_BPS, providers: [...details.values()].map(summary) };
     },
     async getProvider(id) {
       await wait();
-      const d = details.get(id);
+      const d = read().details.get(id);
       if (!d) throw new ProviderNotFoundError(id);
       return structuredClone(d);
     },

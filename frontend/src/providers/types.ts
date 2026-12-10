@@ -40,8 +40,11 @@ export interface ProviderSummary {
   claimedLovelace: bigint;
   // What the provider actually received: claimed minus Cauce's fees.
   receivedLovelace: bigint;
-  // earned - claimed.
+  // earned - claimed on tabs that can still be claimed (not expired).
   unclaimedLovelace: bigint;
+  // earned - claimed on expired tabs: lost to the provider, the owner takes it
+  // back with Close (spec/settlement.md › Close). earned = claimed + unclaimed + lapsed.
+  lapsedLovelace: bigint;
   // Unclaimed on tabs that expire within EXPIRING_SOON_MS of `asOf`. Lost to
   // the provider if not claimed in time (spec/settlement.md › Trust assumptions).
   expiringLovelace: bigint;
@@ -87,13 +90,17 @@ export interface Claim {
   voucherLovelace: bigint;
   // delta = voucher - previous claimed.
   amountLovelace: bigint;
-  // fee(delta, cauce_fee_bps), rounded up.
+  // `cauce_fee_bps` in force when the claim was validated (Settings can change).
+  cauceFeeBps: number;
+  // fee(delta, cauceFeeBps), rounded up.
   cauceFeeLovelace: bigint;
   // delta - Cauce's fee.
   payeeLovelace: bigint;
 }
 
 export interface ProviderDetail extends ProviderSummary {
+  // POSIX ms this detail is as of (its times count from here).
+  asOf: number;
   tabs: Tab[];
   // Newest first, at most RECENT_LIMIT.
   recentCalls: PaidCall[];
@@ -109,7 +116,7 @@ export interface ProvidersReport {
   source: "sample" | "chain";
   // POSIX ms the numbers are as of.
   asOf: number;
-  // `cauce_fee_bps` from Settings.
+  // `cauce_fee_bps` from Settings, today.
   cauceFeeBps: number;
   providers: ProviderSummary[];
 }

@@ -23,6 +23,7 @@ export interface Totals {
   claimedLovelace: bigint;
   receivedLovelace: bigint;
   unclaimedLovelace: bigint;
+  lapsedLovelace: bigint;
   expiringLovelace: bigint;
 }
 
@@ -35,6 +36,7 @@ export function totals(providers: readonly ProviderSummary[]): Totals {
       claimedLovelace: t.claimedLovelace + p.claimedLovelace,
       receivedLovelace: t.receivedLovelace + p.receivedLovelace,
       unclaimedLovelace: t.unclaimedLovelace + p.unclaimedLovelace,
+      lapsedLovelace: t.lapsedLovelace + p.lapsedLovelace,
       expiringLovelace: t.expiringLovelace + p.expiringLovelace,
     }),
     {
@@ -43,6 +45,7 @@ export function totals(providers: readonly ProviderSummary[]): Totals {
       claimedLovelace: 0n,
       receivedLovelace: 0n,
       unclaimedLovelace: 0n,
+      lapsedLovelace: 0n,
       expiringLovelace: 0n,
     },
   );

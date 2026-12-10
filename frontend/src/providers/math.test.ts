@@ -30,6 +30,7 @@ describe("tab math (spec/settlement.md › Claim)", () => {
       claimedLovelace: claimed,
       receivedLovelace: claimed - fee(claimed, 100),
       unclaimedLovelace: earned - claimed,
+      lapsedLovelace: 0n,
       expiringLovelace: 0n,
       openTabs: 1,
     });
@@ -40,6 +41,7 @@ describe("tab math (spec/settlement.md › Claim)", () => {
       claimedLovelace: 200n,
       receivedLovelace: 198n,
       unclaimedLovelace: 150n,
+      lapsedLovelace: 0n,
       expiringLovelace: 0n,
     });
     expect(totals([]).earnedLovelace).toBe(0n);

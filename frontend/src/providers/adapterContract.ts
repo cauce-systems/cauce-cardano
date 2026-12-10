@@ -4,6 +4,9 @@
 //
 // Each check is a rule of spec/settlement.md (prepaid tabs) or of the gateway
 // (#21), so numbers that pass it are numbers the chain could have produced.
+//
+// It compares several reads with each other, so run it against a gateway
+// that isn't serving calls meanwhile (a devnet with a few calls made in setup).
 import { describe, expect, it } from "vitest";
 import { ProviderNotFoundError } from "./errors";
 import { claimSplit, tabKey, totals } from "./math";
@@ -15,11 +18,11 @@ const newestFirst = (xs: readonly { at: number }[]) => xs.every((x, i) => i === 
 
 export function providersAdapterContract(name: string, setup: () => Promise<ProvidersAdapter>) {
   describe(`ProvidersAdapter contract: ${name}`, () => {
-    async function everyDetail(): Promise<{ adapter: ProvidersAdapter; details: ProviderDetail[]; bps: number; asOf: number }> {
+    async function everyDetail(): Promise<{ adapter: ProvidersAdapter; details: ProviderDetail[] }> {
       const adapter = await setup();
       const report = await adapter.listProviders();
       const details = await Promise.all(report.providers.map((p) => adapter.getProvider(p.id)));
-      return { adapter, details, bps: report.cauceFeeBps, asOf: report.asOf };
+      return { adapter, details };
     }
 
     it("lists providers with unique ids and a Settings fee in range", async () => {
@@ -35,7 +38,7 @@ export function providersAdapterContract(name: string, setup: () => Promise<Prov
       const adapter = await setup();
       const { providers } = await adapter.listProviders();
       for (const summary of providers) {
-        const { tabs, recentCalls, claims, callsPerDay, ...rest } = await adapter.getProvider(summary.id);
+        const { asOf, tabs, recentCalls, claims, callsPerDay, ...rest } = await adapter.getProvider(summary.id);
         expect(rest).toEqual(summary);
       }
     });
@@ -45,14 +48,27 @@ export function providersAdapterContract(name: string, setup: () => Promise<Prov
       await expect(adapter.getProvider("no-such-provider")).rejects.toBeInstanceOf(ProviderNotFoundError);
     });
 
-    it("earned is the newest vouchers, claimed is the tabs' `claimed`, unclaimed the difference", async () => {
+    it("earned is the newest vouchers, claimed the tabs' `claimed`; the rest is unclaimed, or lapsed once a tab expires", async () => {
       const { details } = await everyDetail();
       for (const p of details) {
-        const sum = (f: (t: (typeof p.tabs)[number]) => bigint) => p.tabs.reduce((s, t) => s + f(t), 0n);
-        expect(p.earnedLovelace).toBe(sum((t) => t.voucherLovelace));
-        expect(p.claimedLovelace).toBe(sum((t) => t.claimedLovelace));
-        expect(p.unclaimedLovelace).toBe(p.earnedLovelace - p.claimedLovelace);
-        expect(p.unclaimedLovelace).toBeGreaterThanOrEqual(0n);
+        const sum = (ts: typeof p.tabs, f: (t: (typeof p.tabs)[number]) => bigint) => ts.reduce((s, t) => s + f(t), 0n);
+        const owed = (t: (typeof p.tabs)[number]) => t.voucherLovelace - t.claimedLovelace;
+        expect(p.earnedLovelace).toBe(sum(p.tabs, (t) => t.voucherLovelace));
+        expect(p.claimedLovelace).toBe(sum(p.tabs, (t) => t.claimedLovelace));
+        expect(p.unclaimedLovelace).toBe(sum(p.tabs.filter((t) => t.expiry > p.asOf), owed));
+        expect(p.lapsedLovelace).toBe(sum(p.tabs.filter((t) => t.expiry <= p.asOf), owed));
+        expect(p.earnedLovelace).toBe(p.claimedLovelace + p.unclaimedLovelace + p.lapsedLovelace);
+      }
+    });
+
+    it("calls and claims happen only before their tab expires (Claim rule 1)", async () => {
+      const { details } = await everyDetail();
+      for (const p of details) {
+        const expiry = new Map(p.tabs.map((t) => [tabKey(t.ref), t.expiry]));
+        for (const x of [...p.recentCalls, ...p.claims]) {
+          expect(x.at).toBeLessThan(expiry.get(tabKey(x.tab))!);
+          expect(x.at).toBeLessThanOrEqual(p.asOf);
+        }
       }
     });
 
@@ -66,13 +82,15 @@ export function providersAdapterContract(name: string, setup: () => Promise<Prov
       }
     });
 
-    it("every claim splits delta exactly: ceil(1%) to Cauce, the rest to the provider (INV-8)", async () => {
-      const { details, bps } = await everyDetail();
+    it("every claim splits delta exactly: the fee in force, rounded up, to Cauce, the rest to the provider (INV-8)", async () => {
+      const { details } = await everyDetail();
       for (const p of details) {
         for (const c of p.claims) {
           expect(c.txHash).toMatch(HASH);
           expect(c.amountLovelace).toBeGreaterThan(0n);
-          const { cauceFee, payee } = claimSplit(c.amountLovelace, bps);
+          expect(c.cauceFeeBps).toBeGreaterThanOrEqual(0);
+          expect(c.cauceFeeBps).toBeLessThanOrEqual(10_000);
+          const { cauceFee, payee } = claimSplit(c.amountLovelace, c.cauceFeeBps);
           expect(c.cauceFeeLovelace).toBe(cauceFee);
           expect(c.payeeLovelace).toBe(payee);
         }
@@ -125,8 +143,8 @@ export function providersAdapterContract(name: string, setup: () => Promise<Prov
     });
 
     it("counts open tabs and the unclaimed balance about to expire", async () => {
-      const { details, asOf } = await everyDetail();
-      for (const p of details) {
+      const { details } = await everyDetail();
+      for (const { asOf, ...p } of details) {
         expect(p.openTabs).toBe(p.tabs.filter((t) => t.expiry > asOf).length);
         const expiring = p.tabs
           .filter((t) => t.expiry > asOf && t.expiry <= asOf + EXPIRING_SOON_MS)
@@ -146,7 +164,7 @@ export function providersAdapterContract(name: string, setup: () => Promise<Prov
     it("the totals add up across providers", async () => {
       const { providers } = await (await setup()).listProviders();
       const t = totals(providers);
-      expect(t.unclaimedLovelace).toBe(t.earnedLovelace - t.claimedLovelace);
+      expect(t.earnedLovelace).toBe(t.claimedLovelace + t.unclaimedLovelace + t.lapsedLovelace);
       expect(t.receivedLovelace).toBeLessThanOrEqual(t.claimedLovelace);
     });
   });

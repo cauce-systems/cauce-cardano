@@ -37,12 +37,13 @@ import { useProviderDetail } from "./useProviders";
 export function ProviderDetailCard({
   adapter,
   id,
-  asOf,
+  cauceFeeBps,
   sample,
 }: {
   adapter: ProvidersAdapter;
   id: string;
-  asOf: number;
+  // Today's fee, for the copy. Each claim carries the fee it paid.
+  cauceFeeBps: number;
   sample: boolean;
 }) {
   const { detail, error, retry } = useProviderDetail(adapter, id);
@@ -73,6 +74,7 @@ export function ProviderDetailCard({
       </Card>
     );
 
+  const asOf = detail.asOf;
   return (
     <Card title={detail.name} actions={sample && <Badge tone="info">Sample data</Badge>}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
@@ -102,7 +104,14 @@ export function ProviderDetailCard({
           <Figure
             label="Unclaimed"
             value={formatAda(detail.unclaimedLovelace)}
-            note={detail.expiringLovelace > 0n ? `${formatAda(detail.expiringLovelace)} expires within 24 h` : undefined}
+            note={
+              [
+                detail.expiringLovelace > 0n ? `${formatAda(detail.expiringLovelace)} expires within 24 h` : undefined,
+                detail.lapsedLovelace > 0n ? `${formatAda(detail.lapsedLovelace)} lapsed` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined
+            }
           />
         </dl>
 
@@ -114,7 +123,7 @@ export function ProviderDetailCard({
           />
         )}
 
-        <DetailTabs detail={detail} adapter={adapter} asOf={asOf} />
+        <DetailTabs detail={detail} adapter={adapter} asOf={asOf} cauceFeeBps={cauceFeeBps} />
       </div>
     </Card>
   );
@@ -139,7 +148,17 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   );
 }
 
-function DetailTabs({ detail, adapter, asOf }: { detail: ProviderDetail; adapter: ProvidersAdapter; asOf: number }) {
+function DetailTabs({
+  detail,
+  adapter,
+  asOf,
+  cauceFeeBps,
+}: {
+  detail: ProviderDetail;
+  adapter: ProvidersAdapter;
+  asOf: number;
+  cauceFeeBps: number;
+}) {
   const [tab, setTab] = useState("calls");
   return (
     <Tabs value={tab} onValueChange={setTab}>
@@ -167,7 +186,8 @@ function DetailTabs({ detail, adapter, asOf }: { detail: ProviderDetail; adapter
       <TabsContent value="claims">
         {detail.claims.length === 0 ? (
           <EmptyState icon={<ProvidersIcon />} title="Nothing claimed yet">
-            The gateway claims once a tab owes 100 ADA or more, so Cauce's 1% fee clears Cardano's minimum.
+            The gateway claims in batches, once a tab owes enough that Cauce's {cauceFeeBps / 100}% fee clears Cardano's
+            minimum output.
           </EmptyState>
         ) : (
           <DataTable embedded label={`${detail.name}: claims`} columns={claimColumns(adapter)} rows={detail.claims} rowKey={(c) => c.txHash} minWidth={860} />
@@ -179,7 +199,7 @@ function DetailTabs({ detail, adapter, asOf }: { detail: ProviderDetail; adapter
             An agent prepays a tab for this provider before its first call.
           </EmptyState>
         ) : (
-          <DataTable embedded label={`${detail.name}: prepaid tabs`} columns={tabColumns(asOf)} rows={detail.tabs} rowKey={(t) => tabKey(t.ref)} minWidth={970} />
+          <DataTable embedded label={`${detail.name}: prepaid tabs`} columns={tabColumns(asOf)} rows={detail.tabs} rowKey={(t) => tabKey(t.ref)} minWidth={1010} />
         )}
       </TabsContent>
     </Tabs>
@@ -235,20 +255,31 @@ function tabColumns(asOf: number): TableColumn<Tab>[] {
     { key: "owner", header: "Agent wallet", width: 170, render: (t) => <Mono>{shortAddress(t.owner)}</Mono> },
     { key: "earned", header: "Earned", num: true, width: 130, render: (t) => formatAda(t.voucherLovelace) },
     { key: "claimed", header: "Claimed", num: true, width: 130, render: (t) => formatAda(t.claimedLovelace) },
-    { key: "unclaimed", header: "Unclaimed", num: true, width: 130, render: (t) => formatAda(t.voucherLovelace - t.claimedLovelace) },
+    {
+      key: "unclaimed",
+      header: "Unclaimed",
+      num: true,
+      width: 170,
+      render: (t) =>
+        t.expiry <= asOf && t.voucherLovelace > t.claimedLovelace ? (
+          <span title="Expired before it was claimed: the owner takes it back">{formatAda(t.voucherLovelace - t.claimedLovelace)} lapsed</span>
+        ) : (
+          formatAda(t.voucherLovelace - t.claimedLovelace)
+        ),
+    },
     {
       key: "left",
       header: "Prepaid left",
       num: true,
       width: 140,
-      render: (t) => formatAda(t.claimableLovelace - (t.voucherLovelace - t.claimedLovelace)),
+      render: (t) => (t.expiry <= asOf ? "—" : formatAda(t.claimableLovelace - (t.voucherLovelace - t.claimedLovelace))),
     },
     {
       key: "expiry",
       header: "Expires",
       width: 120,
       render: (t) =>
-        t.expiry > asOf && t.expiry <= asOf + EXPIRING_SOON_MS ? (
+        t.expiry > asOf && t.expiry <= asOf + EXPIRING_SOON_MS && t.voucherLovelace > t.claimedLovelace ? (
           <Badge tone="warn">{formatExpiry(t.expiry, asOf)}</Badge>
         ) : (
           formatExpiry(t.expiry, asOf)

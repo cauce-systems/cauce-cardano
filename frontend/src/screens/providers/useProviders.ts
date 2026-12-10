@@ -25,11 +25,11 @@ export function useProviders(adapter: ProvidersAdapter) {
   return { report, error, refresh };
 }
 
-// One provider's detail. Keeps the last one on screen while the next loads,
-// and drops answers for a provider that is no longer selected.
+// One provider's detail. Shows nothing (a skeleton) while another provider's
+// detail loads, and drops answers and errors for a provider no longer selected.
 export function useProviderDetail(adapter: ProvidersAdapter, id: string | undefined) {
   const [detail, setDetail] = useState<ProviderDetail>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<{ id: string; message: string }>();
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -42,7 +42,10 @@ export function useProviderDetail(adapter: ProvidersAdapter, id: string | undefi
     } catch (e) {
       if (req !== latest.current) return;
       setDetail(undefined);
-      setError(e instanceof Error && e.name === "ProviderNotFoundError" ? e.message : "This provider couldn't be read. Try again.");
+      setError({
+        id,
+        message: e instanceof Error && e.name === "ProviderNotFoundError" ? e.message : "This provider couldn't be read. Try again.",
+      });
     }
   }, [adapter, id]);
 
@@ -50,5 +53,9 @@ export function useProviderDetail(adapter: ProvidersAdapter, id: string | undefi
     load();
   }, [load]);
 
-  return { detail: detail?.id === id ? detail : undefined, error, retry: load };
+  return {
+    detail: detail?.id === id ? detail : undefined,
+    error: error && error.id === id ? error.message : undefined,
+    retry: load,
+  };
 }
