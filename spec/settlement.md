@@ -30,7 +30,7 @@ parameters.
 | Agent | Holds the ed25519 key named in a tab. Signs vouchers off-chain. Never needs to submit a transaction. |
 | Payee | Receives tab payouts: an API provider (a key address), or the pool for tabs paid to the relayer. |
 | Relayer | Pays orders on Base, releases them, and may cancel them. **Trusted** (see [Trust assumptions](#trust-assumptions)). |
-| Pool | Receives every released order, and the Cauce fees of every tab claim. Holds Cauce's share apart and pays it to the treasury in batches (see [`pool.md`](pool.md)). |
+| Pool | Receives every released order, the Cauce fee of each claim on a tab paid to the pool, and provider tabs' accrued Cauce fees at close. Holds Cauce's share apart and pays it to the treasury in batches (see [`pool.md`](pool.md)). |
 | Anyone | May submit refunds after the deadline, claims and closes. Every payout goes to an address fixed by the datum or by a parameter, so the submitter can't redirect funds. |
 
 ## Assets
@@ -126,7 +126,7 @@ type SettlementDatum {
   Tab {
     owner: Address,          // gets the unclaimed balance at close. A key address
     agent_vkey: ByteArray,   // ed25519 key that signs vouchers, 32 bytes
-    payee: Address,          // gets 99% of each claim
+    payee: Address,          // gets each claim: 99% for a provider, 100% (fee labeled) for the pool
     tab_id: OutputReference, // stable id signed in every voucher (see Voucher)
     claimed: Int,            // cumulative amount already claimed, starts at 0
     fees: Int,               // Cauce fees accrued by claims, starts at 0
@@ -342,7 +342,7 @@ payee, who is the only one paid.
 ### `Close` (Tab)
 
 1. After `expiry`.
-2. If `fees <= 0` or `fees > v_in - tab_reserve`, there is an output to
+2. If `claimed < 0`, `fees <= 0` or `fees > v_in - tab_reserve`, there is an output to
    `owner`, `tag(o, 0)`, with at least the whole value of `own`. Such a tab
    was opened malformed (honest claims always leave
    `v_in >= tab_reserve + fees`); it can't be claimed, and this rule returns

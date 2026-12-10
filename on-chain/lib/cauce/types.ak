@@ -57,7 +57,7 @@ pub type SettlementDatum {
     owner: Address,
     /// ed25519 key that signs vouchers, 32 bytes.
     agent_vkey: ByteArray,
-    /// Gets 99% of each claim.
+    /// Gets each claim: 99% for a provider, 100% (fee labeled) for the pool.
     payee: Address,
     /// Stable id signed in every voucher.
     tab_id: OutputReference,
