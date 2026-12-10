@@ -543,6 +543,9 @@ guarantee:
 
 - Validator: `on-chain/validators/settlement.ak` (Aiken), with the mode logic
   in `on-chain/lib/cauce/order.ak` and `on-chain/lib/cauce/tab.ak`, and the
-  Settings read in `on-chain/lib/cauce/settings.ak`.
+  Settings read in `on-chain/lib/cauce/settings.ak`. The validator itself
+  checks the datum and the redeemer's mode, enforces Rule S0 for every
+  redeemer, and reads Settings for `Release` and `Claim` before handing over
+  to the mode logic.
 - Transactions: `off-chain/` (MeshJS), B-04 (#20).
 - Compiled validator: `blueprint/plutus.json`, title `settlement.settlement.spend`.

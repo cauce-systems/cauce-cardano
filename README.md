@@ -77,9 +77,12 @@ values: pool fee 1% (`100` bps), Cauce fee 1% (`100` bps), orders up to 50 ADA
 (`max_order_price`), and at most 1 000 ADA fronted outside Cardano
 (`outside_cap`). Changes go through propose, a 1-hour delay, then apply.
 
+Put the deployer's `MNEMONIC=` in `off-chain/.env` (gitignored; never on the
+command line, where it lands in your shell history), then:
+
 ```bash
 just -f devnet/Justfile dev                    # in another terminal
-MNEMONIC="..." just -f off-chain/Justfile deploy-settings
+just -f off-chain/Justfile deploy-settings
 just -f off-chain/Justfile check-settings <settings_policy>
 ```
 
@@ -89,7 +92,11 @@ is a new instance with a new `settings_policy`, the first parameter of the
 
 | Network | `settings_policy` | Launch tx |
 |---|---|---|
-| Local devnet (throwaway, 2026-12-10) | `e2b7e7206de69c8939408c96a4065a3d047b66d524abf694c5523831` | `b061c5b7017ce07227d653d897bc051b8e6f06d8c4cfa0613ad458012092b7a0` |
+| Preview | not deployed yet | |
+
+Example output only: a throwaway local devnet run (2026-12-10, gone once the
+devnet stopped) gave `settings_policy`
+`e2b7e7206de69c8939408c96a4065a3d047b66d524abf694c5523831`.
 
 ## Frontend: dashboard
 

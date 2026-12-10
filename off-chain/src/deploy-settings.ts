@@ -1,8 +1,8 @@
 import { loadEnv, createWalletFromEnv, topupOnDevnet } from "./node.js";
 import {
-  DEFAULT_APPLY_DELAY_MS,
   deploySettings,
   fetchSettings,
+  parseApplyDelayMs,
   waitForSettings,
 } from "./settings-deploy.js";
 import { type CauceSettings, LAUNCH_SETTINGS } from "./settings.js";
@@ -54,7 +54,7 @@ async function main(): Promise<void> {
     }
   }
 
-  const applyDelayMs = Number(process.env.SETTINGS_APPLY_DELAY_MS ?? DEFAULT_APPLY_DELAY_MS);
+  const applyDelayMs = parseApplyDelayMs(process.env.SETTINGS_APPLY_DELAY_MS);
   const deployment = await deploySettings({
     wallet,
     provider,

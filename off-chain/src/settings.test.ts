@@ -2,6 +2,7 @@ import { mConStr0, mConStr1, serializeData, type UTxO } from "@meshsdk/core";
 import { settingsDatumToData } from "@contracts-library/meshjs";
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_APPLY_DELAY_MS, parseApplyDelayMs } from "./settings-deploy.js";
 import {
   cauceSettingsToData,
   decodeSettingsDatum,
@@ -95,5 +96,54 @@ describe("Finding the Settings UTxO", () => {
       ]),
     );
     expect(() => readSettings([utxo("1", high)], POLICY)).toThrow(/out of bounds/);
+  });
+});
+
+describe("Settings datum shape", () => {
+  const withPending = (next: unknown, nextApply: unknown) =>
+    serializeData(
+      mConStr0([cauceSettingsToData(LAUNCH_SETTINGS), next as never, nextApply as never]),
+    );
+
+  it("accepts a pending proposal", () => {
+    const pending = withPending(
+      mConStr0([cauceSettingsToData({ ...LAUNCH_SETTINGS, poolFeeBps: 200n })]),
+      mConStr0([1_800_000_000_000]),
+    );
+    expect(decodeSettingsDatum(pending)).toEqual(LAUNCH_SETTINGS);
+  });
+
+  it("refuses next or next_apply that aren't Options", () => {
+    expect(() => decodeSettingsDatum(withPending(7, mConStr1([])))).toThrow(/next is not/);
+    expect(() => decodeSettingsDatum(withPending(mConStr1([]), mConStr0([])))).toThrow(
+      /next_apply/,
+    );
+    expect(() =>
+      decodeSettingsDatum(withPending(mConStr1([]), mConStr0([mConStr0([])]))),
+    ).toThrow(/integer/);
+  });
+
+  it("refuses a Settings UTxO that isn't at the Settings script", () => {
+    const elsewhere = utxo("1", LAUNCH_DATUM_CBOR);
+    elsewhere.output.address = settingsAddress("0b".repeat(28), 0);
+    expect(() => readSettings([elsewhere], POLICY)).toThrow(/not at the Settings script/);
+  });
+});
+
+describe("SETTINGS_APPLY_DELAY_MS", () => {
+  it("defaults when unset or blank", () => {
+    expect(parseApplyDelayMs(undefined)).toBe(DEFAULT_APPLY_DELAY_MS);
+    expect(parseApplyDelayMs("")).toBe(DEFAULT_APPLY_DELAY_MS);
+    expect(parseApplyDelayMs("  ")).toBe(DEFAULT_APPLY_DELAY_MS);
+  });
+
+  it("takes a positive whole number of milliseconds", () => {
+    expect(parseApplyDelayMs("4000")).toBe(4000);
+  });
+
+  it("refuses zero, negatives, fractions and typos", () => {
+    for (const bad of ["0", "-1", "1.5", "1h", "abc", "1e3"]) {
+      expect(() => parseApplyDelayMs(bad)).toThrow(/positive whole number/);
+    }
   });
 });

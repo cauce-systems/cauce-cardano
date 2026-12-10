@@ -1,5 +1,6 @@
 import {
   type Data,
+  deserializeAddress,
   deserializeDatum,
   mConStr0,
   scriptAddress,
@@ -73,6 +74,14 @@ function asConstr0(d: JsonData | undefined, arity: number, what: string): JsonDa
   return d.fields;
 }
 
+/** An Aiken `Option`: `Constr 1 []` (None) or `Constr 0 [x]` (Some, x checked by `some`). */
+function checkOption(d: JsonData | undefined, what: string, some: (v: JsonData) => void): void {
+  const index = d?.constructor === undefined ? -1 : Number(d.constructor);
+  if (index === 1 && d?.fields?.length === 0) return;
+  if (index === 0 && d?.fields?.length === 1) return some(d.fields[0]);
+  throw new Error(`The Settings datum's ${what} is not an Option`);
+}
+
 /**
  * Decode a Settings UTxO's inline datum (CBOR hex) the way the validators do:
  * `SettingsDatum { current, next, next_apply }`, with `current` a
@@ -80,7 +89,11 @@ function asConstr0(d: JsonData | undefined, arity: number, what: string): JsonDa
  */
 export function decodeSettingsDatum(datumCbor: string): CauceSettings {
   const datum = deserializeDatum<JsonData>(datumCbor);
-  const [current] = asConstr0(datum, 3, "SettingsDatum");
+  const [current, next, nextApply] = asConstr0(datum, 3, "SettingsDatum");
+  checkOption(next, "next", () => {});
+  checkOption(nextApply, "next_apply", (v) => {
+    asInt(v);
+  });
   const [pool, cauce, maxPrice, outside] = asConstr0(current, 4, "current");
   return {
     poolFeeBps: asInt(pool),
@@ -104,10 +117,12 @@ export function settingsTokenQuantity(utxo: UTxO, settingsPolicy: string): bigin
 }
 
 /**
- * Pick the one Settings UTxO out of the UTxOs at the Settings address and
- * decode it, with the same checks the validators make: exactly one UTxO holds
- * the NFT, it holds exactly one, its datum is inline and decodes, and the
- * values are within bounds. Throws otherwise.
+ * Pick the one Settings UTxO out of a list of UTxOs (normally those at the
+ * Settings address) and decode it, with the checks the validators make on
+ * their reference inputs: exactly one UTxO holds the NFT, it holds exactly
+ * one, its payment credential is `Script(settingsPolicy)`, its datum is
+ * inline and decodes as `SettingsDatum` with a `CauceSettings` `current`, and
+ * the values are within bounds. Throws otherwise.
  */
 export function readSettings(
   utxos: UTxO[],
@@ -120,6 +135,9 @@ export function readSettings(
   const [utxo] = holders;
   if (settingsTokenQuantity(utxo, settingsPolicy) !== 1n) {
     throw new Error("The Settings UTxO must hold exactly one Settings NFT");
+  }
+  if (deserializeAddress(utxo.output.address).scriptHash !== settingsPolicy) {
+    throw new Error("The Settings UTxO is not at the Settings script");
   }
   if (!utxo.output.plutusData) {
     throw new Error("The Settings UTxO has no inline datum");

@@ -30,6 +30,23 @@ import {
 /** Default delay between proposing a Settings change and applying it: 1 hour. */
 export const DEFAULT_APPLY_DELAY_MS = 60 * 60 * 1000;
 
+/**
+ * The apply delay from `SETTINGS_APPLY_DELAY_MS`: unset or blank gives the
+ * default; anything but a positive whole number of milliseconds is an error,
+ * so a typo can't launch an instance whose changes apply at once.
+ */
+export function parseApplyDelayMs(raw: string | undefined): number {
+  const value = (raw ?? "").trim();
+  if (value === "") return DEFAULT_APPLY_DELAY_MS;
+  const ms = /^[0-9]+$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isSafeInteger(ms) || ms <= 0) {
+    throw new Error(
+      `SETTINGS_APPLY_DELAY_MS must be a positive whole number of milliseconds, got "${raw}"`,
+    );
+  }
+  return ms;
+}
+
 export type SettingsDeployment = {
   txHash: string;
   /** Policy id = script hash of the instance: the validators' `settings_policy`. */
