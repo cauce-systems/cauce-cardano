@@ -26,7 +26,7 @@ cauce-cardano/
 | Node.js | 24 (see D-04 in `docs/tech-decisions.md`) | [nodejs.org](https://nodejs.org) or your version manager |
 | Docker | any recent | Needed by Yaci DevKit |
 
-Then install the off-chain dependencies once: `cd off-chain && npm ci`.
+`just build` and `just test` install each component's npm dependencies on first run, from the committed lockfiles.
 
 ## Quick Start
 
