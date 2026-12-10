@@ -1,0 +1,24 @@
+# Frontend component (Vite + React) — Cauce dashboard
+# Part of cauce-cardano
+#
+# Reads CARDANO_NETWORK and INDEXER_URL from the shared ../.env and an optional
+# Blockfrost key from .env.local (see .env.example). With no key it uses Koios.
+
+# Install dependencies only when needed (same rule as off-chain/).
+_install:
+    @if [ ! -d node_modules ] || [ package.json -nt node_modules ]; then npm install --no-fund --no-audit --loglevel=error; fi
+
+# Type-check and build the static site into dist/.
+build: _install
+    @npm run --silent build
+
+test: _install
+    @npm run --silent test
+
+# Start the dashboard dev server on http://localhost:5173 (Ctrl-C to stop).
+# The top-level `just frontend` runs this.
+dev: _install
+    npm run dev
+
+clean:
+    @rm -rf node_modules dist
