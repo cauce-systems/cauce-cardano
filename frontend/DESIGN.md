@@ -79,7 +79,23 @@ Four layers. Pick by answering in order; the first yes is the layer.
 - A UTxO contention failure ("the pool is busy") retries once on its own with
   fresh pool state, then shows a `Notice` with Retry.
 - Amounts are entered in ADA and converted to lovelace in code, never by the
-  person.
+  person. Shares are shown with 6 decimals, like ADA.
+- While one of the person's transactions is pending, the actions that would
+  spend the same UTxO are disabled, and a `Notice` (info, with a spinner)
+  says what is waiting.
+- Sample data says so: an info `Notice` at the top of the screen and a
+  "Sample data" `Badge` on the card it affects.
+
+## Wallet
+
+- The wallet control sits in the page header (`actions`): "Connect wallet",
+  or the short address and Disconnect.
+- The picker lists every CIP-30 wallet found. With none, an `EmptyState`
+  says which wallets work and that they must be on the dashboard's network.
+- A wallet on the wrong network can't transact: its card shows a warning
+  `Notice` naming the network to switch to.
+- Disconnect forgets the wallet in the dashboard; revoking access is done in
+  the wallet.
 
 ## Motion
 
