@@ -1,8 +1,8 @@
 import { chain, configError, PROVIDER_LABEL } from "./env";
 import { DesignPage } from "./screens/DesignPage";
 import { OverviewPage } from "./screens/OverviewPage";
-import { PlaceholderPage } from "./screens/PlaceholderPage";
 import { PoolPage } from "./screens/pool/PoolPage";
+import { ProvidersPage } from "./screens/providers/ProvidersPage";
 import { poolSource } from "./pool";
 import { WalletProvider } from "./wallet/WalletProvider";
 import {
@@ -28,12 +28,7 @@ function Screen({ route }: { route: string }) {
     case "#/pool":
       return <PoolPage />;
     case "#/providers":
-      return (
-        <PlaceholderPage
-          title="API providers"
-          description="Paid calls and earnings per provider."
-        />
-      );
+      return <ProvidersPage />;
     case "#/design":
       return <DesignPage />;
     default:
