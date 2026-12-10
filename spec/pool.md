@@ -62,7 +62,9 @@ Both tokens share the policy, so the pool needs no second one-shot script.
 | `relayer` | `VerificationKeyHash` | The relayer's key hash. Must sign `Rebalance`. |
 | `treasury` | `Address` | Cauce's treasury. The only place `cauce_owed` can go. |
 
-Constant: `min_treasury_payout = 10_000_000` (10 ADA).
+Constants: `min_treasury_payout = 10_000_000` (10 ADA) and
+`pool_min_ada = 2_000_000` (2 ADA, the pool UTxO's own minimum, never owed to
+Cauce).
 
 `pool` depends on `share`'s hash and not the other way around, and
 `settlement` takes the pool's address as a parameter, so there is no cycle.
@@ -149,12 +151,14 @@ For a transaction that spends the pool UTxO:
 |---|---|---|
 | Deposit `d = B_out - B_in > 0` | mints `m` shares | `m = floor(d * S / V)`, `m > 0`, `V > 0`, `S' = S + m`, `O' = O`, `C' = F` |
 | Redeem `m > 0` shares | burns `m`, pays `p = B_in - B_out` | `p <= floor(m * V / S)`, `S' = S - m > 0`, `O' = O`, `C' = F` |
-| Rebalance | `w = B_in - B_out` leaves (or `-w` enters) | `S' = S`, `0 <= O' <= outside_cap`, `O' <= O + w`, `C' = F` |
+| Rebalance | `w = B_in - B_out` leaves (or `-w` enters) | `S' = S`, `0 <= O' <= outside_cap`, `C' = F`; if `w > 0`, `O' = O + w` and no payouts collected; if `w <= 0`, `O' <= O` |
 | PayTreasury | `t = B_in - B_out` to the treasury | `t = F >= min_treasury_payout`, `C' = 0`, `S' = S`, `O' = O` |
 
-**Cauce's money stays on Cardano.** In every operation `B_out >= C'`: what
-Cauce is owed is always backed by lovelace in the pool UTxO. A redemption or a
-rebalance can't spend it, and only `PayTreasury` lowers `C`.
+**Cauce's money stays on Cardano.** In every operation
+`B_out >= C' + pool_min_ada`: what Cauce is owed is always backed by lovelace
+in the pool UTxO, on top of the UTxO's own minimum, so a sweep can always
+leave a valid pool UTxO behind. A redemption or a rebalance can't spend it,
+and only `PayTreasury` lowers `C`.
 
 **Rounding favors the pool.** Both directions round down: a depositor gets at
 most their fair number of shares, and a redeemer at most their fair amount.
@@ -181,8 +185,12 @@ so it queues with deposits (#11 measured one accepted write per block); at
 1% per order that is one sweep per 1,000 ADA of orders.
 
 **The outside balance is bounded twice.** `O' <= outside_cap` at all times.
-And `O' <= O + w`: the recorded outside balance can grow only by what leaves
-the pool in the same transaction. A report can lower `V` but never raise it.
+And money that leaves the pool must be recorded in full: when `w > 0`,
+`O' = O + w` exactly, so a `Rebalance` that sends money out can't also write
+the outside balance down. A single transaction can therefore move out at most
+`outside_cap - O`. Write-downs (reporting money spent on orders, or lost on
+Base) happen only in a `Rebalance` where nothing leaves (`w <= 0`). A report
+can lower `V` but never raise it.
 
 **Redemptions are paid on Cardano only.** `p` comes out of `B_in` and the
 continuing output must still exist. If most of the value is outside, a
@@ -202,7 +210,7 @@ minted under it.
 
 | Case | Must hold |
 |---|---|
-| Launch (`pool_minted == 1`) | `seed` is spent. `share_minted = d0 >= 1`. There is exactly one output holding the pool NFT. Its inline datum is `PoolDatum { shares: d0, outside: 0, cauce_owed: 0 }`, and it holds at least `d0` lovelace. |
+| Launch (`pool_minted == 1`) | `seed` is spent. `share_minted = d0 >= pool_min_ada`. There is exactly one output holding the pool NFT. Its inline datum is `PoolDatum { shares: d0, outside: 0, cauce_owed: 0 }`, and its value is exactly `d0` or more lovelace plus the pool NFT, nothing else (rule 3 from the start). |
 | Shares only (`pool_minted == 0`, `share_minted != 0`) | An input holding the pool NFT is spent. The pool validator then checks the amount. |
 | Anything else | Fails. The pool NFT is never burned in the MVP. |
 
@@ -225,11 +233,13 @@ with `Rebalance` is enforced on the pool UTxO's side: `Deposit`, `Redeem` and
 2. Exactly one output holds the pool NFT: the continuing output. It has the
    same address as the input, stake credential included, and an inline
    `PoolDatum`.
-3. The continuing output holds no other asset under `share_policy` than the
-   NFT. Shares never sit in the pool UTxO.
+3. The continuing output's value is exactly lovelace plus the one pool NFT.
+   No shares and no other tokens: nobody can bloat the pool UTxO. Tokens that
+   arrive on payouts leave with the relayer's change in the same
+   `Rebalance`.
 4. Every payout input's `cauce_fee`, if it has one, is between 0 and its
    lovelace.
-5. `C' >= 0` and `B_out >= C'`.
+5. `C' >= 0` and `B_out >= C' + pool_min_ada`.
 
 Then, per redeemer, using the [share math](#share-math):
 
@@ -237,7 +247,7 @@ Then, per redeemer, using the [share math](#share-math):
 |---|---|
 | `Deposit` | No payout inputs. `V > 0`. `d > 0`. Exactly `m = floor(d * S / V) > 0` `"share"` minted. `S' = S + m`, `O' = O`, `C' = F`. |
 | `Redeem` | No payout inputs. Exactly `-m` `"share"` minted, `m > 0`. `S' = S - m > 0`. `p <= floor(m * V / S)`. `O' = O`, `C' = F`. |
-| `Rebalance { outside }` | `relayer` signed the transaction. Settings read only if `outside > O`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`, `outside <= O + (B_in - B_out)`. `S' = S`, `C' = F`. |
+| `Rebalance { outside }` | `relayer` signed the transaction. Settings read only if `outside > O`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`. With `w = B_in - B_out`: if `w > 0`, `outside = O + w` and there are no payout inputs; if `w <= 0`, `outside <= O`. `S' = S`, `C' = F`. |
 | `PayTreasury` | No payout inputs. Nothing minted under `share_policy`. `t = B_in - B_out = C >= min_treasury_payout`. An output to `treasury` with at least `t` lovelace. `C' = 0`, `S' = S`, `O' = O`. |
 
 `S' > 0` on Redeem keeps at least one share outstanding, so `V / S` stays
@@ -279,16 +289,25 @@ defined. The launcher keeps its seed shares for this.
 | Signers | The relayer. |
 | Outputs | Continuing pool UTxO with the new `outside`. When sending money out, `w` lovelace to the relayer. |
 
-Used for four things, often together: sending money out to fund Base
-(`w > 0`, `outside` rises by at most `w`), bringing it back (`w < 0`,
-`outside` falls), reporting what the relayer spent on orders (`outside`
-falls), and collecting payouts (`B_in` grows, and so does `F`). The relayer
-collects each released order in the same `Rebalance` that reports its price
-as spent.
+Two kinds, never mixed in one transaction:
 
-The validator doesn't check where the `w` lovelace goes when money leaves:
-the relayer is trusted with it (see [Trust assumptions](#trust-assumptions)),
-and `outside` can only rise by `w`.
+- **Inbound** (`w <= 0`): bring money back from Base (`outside` falls),
+  report what the relayer spent on orders or lost (`outside` falls), and
+  collect payouts (`B_in` grows, and so does `F`). The relayer collects each
+  released order in the same `Rebalance` that reports its price as spent, so
+  `V` never counts that order twice.
+- **Outbound** (`w > 0`): send money out to fund Base. `outside` rises by
+  exactly `w`, and no payouts are collected. Otherwise a collected order's
+  price would sit in both `B` and `O` until the next inbound rebalance.
+
+A funding cycle is therefore inbound first, then outbound: two writes to the
+pool UTxO. The validator doesn't check where the `w` lovelace goes when money
+leaves: the relayer is trusted with it (see
+[Trust assumptions](#trust-assumptions)), and `outside` records all of it.
+
+Tokens that arrive on payouts can't stay in the pool UTxO (rule 3). They
+leave in the relayer's change in the inbound rebalance, and the relayer's own
+inputs pay that change output's min-ADA, so `w` isn't pushed above 0.
 
 ### PayTreasury
 
@@ -309,14 +328,15 @@ Anyone can submit it: the money can only go to the treasury.
 | INV-P4 | A redemption pays at most `floor(m * V / S)`, only from the Cardano balance. | `inv_p4_redeem_pays_at_most_fair_value` |
 | INV-P5 | Deposits and redemptions never lower the value per share `V / S`. | `inv_p5_rounding_favors_pool` |
 | INV-P6 | A `Rebalance` that collects a released order and reports its price raises `V` by the pool fee without minting, so fees raise the value per share. | `inv_p6_fees_raise_share_value` |
-| INV-P7 | `0 <= outside <= outside_cap`, and a Rebalance can raise `outside` only by what leaves the pool in the same transaction. | `inv_p7_outside_balance_capped` |
+| INV-P7 | `0 <= outside <= outside_cap`. A Rebalance that sends money out raises `outside` by exactly that amount and can neither write it down nor collect payouts in the same transaction; one that sends nothing out can't raise it. | `inv_p7_outside_balance_capped` |
 | INV-P8 | Only the relayer can Rebalance. | `inv_p8_rebalance_requires_relayer` |
 | INV-P9 | A payout at the pool address (any stake credential) can be spent only together with the pool UTxO under `Rebalance`. With `Deposit`, `Redeem` or `PayTreasury`, or without the pool UTxO, it fails. | `inv_p9_payouts_only_through_rebalance` |
 | INV-P10 | No deposit is accepted when `V <= 0`, and a redemption can't burn the last share. | `inv_p10_no_division_by_zero` |
 | INV-P11 | Cauce's fees are not part of `V`: collecting a payout raises `cauce_owed` by exactly its `cauce_fee` and the shares' value by the rest. A `cauce_fee` above the payout's lovelace, or negative, fails. | `inv_p11_cauce_fees_held_apart` |
-| INV-P12 | `B_out >= cauce_owed'` in every operation: no redemption or rebalance spends Cauce's money. | `inv_p12_cauce_owed_always_backed` |
+| INV-P12 | `B_out >= cauce_owed' + pool_min_ada` in every operation: no redemption or rebalance spends Cauce's money or the pool UTxO's own minimum. | `inv_p12_cauce_owed_always_backed` |
 | INV-P13 | `PayTreasury` pays only to `treasury`, exactly `cauce_owed`, and only when it is at least `min_treasury_payout`. | `inv_p13_treasury_paid_only_what_is_owed` |
 | INV-P14 | A `Rebalance` that doesn't raise `outside` works without the Settings reference input. One that raises it fails without it. | `inv_p14_settings_only_to_raise_outside` |
+| INV-P15 | The continuing pool output holds exactly lovelace and the pool NFT. Any other token in it fails. | `inv_p15_pool_utxo_holds_only_ada_and_nft` |
 
 INV-P3, INV-P4 and INV-P5 also get **property tests** (Aiken `test` with
 fuzzed `S`, `V`, `d`, `m`): for random inputs, the rounding never mints more
@@ -327,9 +347,24 @@ than the fair share, never pays more than the fair value, and never lowers
 
 - **The relayer's outside balance is trusted.** The pool can't see Base. The
   relayer could take `w` out and never fund Base, or report less than it
-  holds. The rule `O' <= O + w` stops it from inflating the share price, and
-  `outside_cap` bounds how much it can hold at once. Proving the Base
-  balance on-chain is future work.
+  holds. Recording every outflow in `outside` stops it from inflating the
+  share price, and `outside_cap` bounds how much it can hold at once.
+  Proving the Base balance on-chain is future work.
+- **The relayer key can drain the pool over several transactions** (accepted
+  for the MVP, decision on #49). One transaction can move out at most
+  `outside_cap - O`. But the relayer must be able to write the outside
+  balance down (an order paid and never released, a loss on Base), so a
+  stolen key can alternate "write down" and "send out" until the pool is
+  empty. Mitigations: the key stays on the relayer's server only, the
+  dashboard alerts on several rebalances in a row or on a write-down without
+  collected payouts, and a rate limit on write-downs is future work.
+- **Losing the relayer key freezes money.** `relayer` is a parameter with no
+  rotation. Without the key, payouts at the pool address and the outside
+  balance can never be collected or reported, and redemptions are limited to
+  what is in the pool UTxO.
+- **The pool's own min-ADA can't be redeemed.** `pool_min_ada` (2 ADA)
+  counts in `V` but must stay in the pool UTxO, so the last holders can't
+  take out that last 2 ADA's worth. It comes from the launcher's seed.
 - **Value lags reality.** Between the relayer paying an order on Base and
   the `Rebalance` that collects its release and reports its price, `V`
   doesn't yet include the order's pool fee (and briefly counts the spent
@@ -354,11 +389,16 @@ than the fair share, never pays more than the fair value, and never lowers
 - **Uncollected payouts are invisible.** Until the relayer collects them,
   released orders don't count in `V`. If the relayer stops, payouts wait at
   the pool address; nobody else can move them.
-- **Currency risk is not tracked.** `outside` is recorded in lovelace, but
-  the relayer holds USDC on Base. When ADA/USD moves, the true value of the
-  outside balance moves with it and `V` doesn't, until the relayer reports
-  a new `outside`. `outside_cap` bounds the exposure. In the demo the Base
-  balance is faucet USDC and the bookkeeping is nominal.
+- **Currency risk is not tracked, and only losses can be reported.**
+  `outside` is recorded in lovelace, but the relayer holds USDC on Base. When
+  ADA/USD moves, the true value of the outside balance moves with it and
+  `V` doesn't. The relayer can write `outside` down (a loss) but never up:
+  `outside` rises only by lovelace that leaves the pool, which is what bounds
+  the drain risk above. So a gain (ADA falls against USD) counts only once
+  the relayer brings the money back; until then shares are priced low, and a
+  depositor buys them cheap from existing holders. A mistaken write-down
+  can't be undone either. `outside_cap` bounds the exposure. In the demo the
+  Base balance is faucet USDC and the bookkeeping is nominal.
 - **Deposits can still be spammed.** Any deposit that mints at least one
   share is valid, so someone paying transaction fees can keep the pool UTxO
   busy. It costs them a fee per block and gains them nothing.

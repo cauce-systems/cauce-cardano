@@ -13,7 +13,7 @@ spec wins.
 | **Validator** | The lock on an envelope: a program that decides whether a transaction may open it. |
 | **Datum** | A label stuck on the envelope: "belongs to buyer X, expires Tuesday, price 10". |
 | **Redeemer** | What you tell the lock when you try to open it: "release it, here is the proof" or "refund me, the deadline passed". |
-| **Reference input** | An envelope a transaction reads without opening. Our **Settings** envelope (fees, caps, addresses) is read this way. |
+| **Reference input** | An envelope a transaction reads without opening. Our **Settings** envelope (fees and caps) is read this way. |
 
 ## The big picture
 
@@ -76,8 +76,9 @@ and pays the treasury once it has piled up (see below).
 
 Who can lose money:
 
-- **The pool**, if the relayer lies about paying (it is trusted, but the Base
-  tx hash is public, so anyone can check it).
+- **The agent**, if the relayer lies about paying: the order goes to the pool
+  but the purchase never happened. The relayer is trusted, but the Base tx
+  hash is public, so anyone can check it.
 - **The pool**, if the relayer pays but the release misses the deadline.
   That's why the relayer doesn't pay orders close to their deadline.
 - **Nobody**, if the relayer cancels: the money can only go back to the
@@ -160,7 +161,9 @@ flowchart TB
 
 | Risk | Who bears it | What limits it |
 |---|---|---|
-| The relayer reports a Base payment it never made | Pool | Public Base tx hash, `max_order_price` |
+| The relayer reports a Base payment it never made | Agent (paid for nothing) | Public Base tx hash, `max_order_price` |
+| The relayer's key is stolen | Investors | One transaction moves at most `outside_cap` minus what is already outside; the dashboard alerts on unusual rebalances. Over many transactions the pool can be drained (accepted for the MVP) |
+| Fees are raised in Settings | Agents | A hard ceiling of 3% each, and an apply delay |
 | The relayer pays but releases after the deadline | Pool | The relayer skips orders near their deadline |
 | The relayer misreports the outside balance | Pool | `outside_cap`, and the balance can only grow by money that left the pool |
 | The provider doesn't claim before expiry | Provider | The provider claims in batches, well before expiry |
