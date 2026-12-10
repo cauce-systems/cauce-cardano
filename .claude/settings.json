@@ -1,0 +1,26 @@
+{
+  "extraKnownMarketplaces": {
+    "cardano-dev-skills": {
+      "source": {
+        "source": "github",
+        "repo": "cardano-foundation/cardano-dev-skills"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "cardano-dev-skills@cardano-dev-skills": true
+  },
+  "permissions": {
+    "allow": [
+      "Bash(just build)",
+      "Bash(just test)",
+      "Bash(just test-on-chain)",
+      "Bash(just test-off-chain)",
+      "Bash(aiken check:*)",
+      "Bash(aiken build:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh pr view:*)"
+    ]
+  }
+}
