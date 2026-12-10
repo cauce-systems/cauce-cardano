@@ -1,8 +1,12 @@
 //// Types shared by the Cauce validators. Their meaning, and the rules that
 //// use them, are in spec/settlement.md and spec/pool.md.
+////
+//// Everything is priced and paid in lovelace (decision D1), so there is no
+//// pool-asset type.
 
+use aiken/crypto.{ScriptHash}
 use cardano/address.{Address}
-use cardano/assets.{AssetName, PolicyId}
+use cardano/assets.{AssetName}
 use cardano/transaction.{OutputReference}
 
 // ------------------------------- Settings -------------------------------------
@@ -18,22 +22,17 @@ pub type SettingsDatum {
   next_apply: Option<Int>,
 }
 
-/// The value of our Settings instance (`SettingsDatum.current`).
+/// The value of our Settings instance (`SettingsDatum.current`): fees and
+/// caps only (decision D4). Keys and addresses are validator parameters.
 /// See spec/settlement.md › Settings.
 pub type CauceSettings {
   /// Fee paid to the pool on each order, in basis points. 100 = 1%.
   pool_fee_bps: Int,
   /// Fee paid to Cauce on each order and each tab claim, in basis points.
   cauce_fee_bps: Int,
-  /// Where Cauce fees go.
-  cauce_treasury: Address,
-  /// The pool script address.
-  pool_address: Address,
-  /// The relayer's ed25519 verification key, 32 bytes.
-  relayer_vkey: ByteArray,
-  /// Cap on an order's price, in pool-asset units.
+  /// Cap on an order's price, in lovelace.
   max_order_price: Int,
-  /// Cap on the pool's outside-Cardano balance, in pool-asset units.
+  /// Cap on the pool's outside-Cardano balance, in lovelace.
   outside_cap: Int,
 }
 
@@ -43,18 +42,18 @@ pub type CauceSettings {
 pub type SettlementDatum {
   /// Conditional payment for one purchase the relayer pays outside Cardano.
   Order {
-    /// Gets the refund.
+    /// Gets the refund. Must be a key address (checked off-chain).
     buyer: Address,
     /// blake2b-256 of the off-chain order, 32 bytes.
     order_hash: ByteArray,
-    /// What the relayer pays outside Cardano, in pool-asset units.
+    /// What the relayer pays outside Cardano, in lovelace.
     price: Int,
     /// POSIX ms. Release before it, refund after it.
     deadline: Int,
   }
   /// Prepaid tab paid out on signed vouchers.
   Tab {
-    /// Gets the unclaimed balance at expiry.
+    /// Gets the unclaimed balance at close. Must be a key address.
     owner: Address,
     /// ed25519 key that signs vouchers, 32 bytes.
     agent_vkey: ByteArray,
@@ -62,35 +61,56 @@ pub type SettlementDatum {
     payee: Address,
     /// Stable id signed in every voucher.
     tab_id: OutputReference,
-    /// Cumulative amount already claimed.
+    /// Cumulative amount already claimed, in lovelace.
     claimed: Int,
+    /// Cauce fees accrued by claims to a provider, in lovelace. Paid to the
+    /// pool at close.
+    fees: Int,
     /// POSIX ms. Claims before it, close after it.
     expiry: Int,
   }
 }
 
 pub type SettlementRedeemer {
-  /// Order: the relayer's signed report of the Base payment.
-  Release { base_tx_hash: ByteArray, signature: ByteArray }
-  /// Order: back to the buyer after the deadline.
+  /// Order: the relayer signs the transaction. The Base tx hash is for audit.
+  Release { base_tx_hash: ByteArray }
+  /// Order: back to the buyer after the deadline. Anyone can submit it.
   Refund
+  /// Order: back to the buyer at any time, signed by the relayer.
+  Cancel
   /// Tab: pay out up to a cumulative voucher.
   Claim { amount: Int, signature: ByteArray }
-  /// Tab: back to the owner after expiry.
+  /// Tab: back to the owner after expiry, accrued fees to the pool.
   Close
 }
 
-/// Signed by the tab's `agent_vkey`. The message is `cbor.serialise(voucher)`.
+/// The inline datum on every output a settlement transaction pays.
+pub type Payout {
+  /// The settlement input being spent.
+  ref: OutputReference,
+  /// Lovelace in this output that belongs to Cauce. Non-zero only on outputs
+  /// to the pool, which holds it apart for the treasury.
+  cauce_fee: Int,
+}
+
+/// Signed by the tab's `agent_vkey`. The message is
+/// `voucher_prefix ++ cbor.serialise(voucher)`.
 pub type Voucher {
+  /// The settlement script hash (domain separator).
+  script: ScriptHash,
   tab_id: OutputReference,
+  /// Cumulative amount, in lovelace.
   amount: Int,
 }
 
-/// Signed by the relayer. The message is `cbor.serialise(report)`.
-pub type Report {
-  order_ref: OutputReference,
-  base_tx_hash: ByteArray,
-}
+/// Domain prefix of every voucher message.
+pub const voucher_prefix: ByteArray = "cauce/voucher/v1"
+
+/// Lovelace a tab always keeps for its owner.
+pub const tab_reserve: Int = 3_000_000
+
+/// The least lovelace a payout output carries (min-UTxO with margin).
+pub const fee_envelope: Int = 1_500_000
 
 // --------------------------------- Pool ---------------------------------------
 
@@ -100,21 +120,25 @@ pub const pool_token_name: AssetName = "pool"
 /// Asset name of the pool's shares, under the `share` policy.
 pub const share_token_name: AssetName = "share"
 
-/// The pool asset: lovelace is `(#"", #"")`.
-pub type PoolAsset =
-  (PolicyId, AssetName)
-
 /// The inline datum of the pool UTxO (the one holding the pool NFT).
 pub type PoolDatum {
   /// Total shares in circulation.
   shares: Int,
-  /// Recorded outside-Cardano balance, in pool-asset units.
+  /// Recorded outside-Cardano balance, in lovelace.
   outside: Int,
+  /// Cauce fees held for the treasury, in lovelace. Not part of the value.
+  cauce_owed: Int,
 }
+
+/// Cauce's accrued fees are paid to the treasury only once they reach this.
+pub const min_treasury_payout: Int = 10_000_000
 
 pub type PoolRedeemer {
   Deposit
   Redeem
-  Collect
+  /// The relayer moves money to or from Base, reports `outside`, and is the
+  /// only one who collects payouts into the pool.
   Rebalance { outside: Int }
+  /// Anyone: pays all of `cauce_owed` to the treasury.
+  PayTreasury
 }
