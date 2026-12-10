@@ -1,0 +1,311 @@
+/* Cauce design tokens.
+   Type: Instrument Sans for the interface, Newsreader for page titles and
+   large figures. Fonts ship with the app; nothing is fetched from a CDN. */
+@import '@fontsource-variable/instrument-sans/wdth.css';
+@import '@fontsource-variable/newsreader/opsz.css';
+@import 'tailwindcss';
+
+@source './';
+
+@theme {
+  /* Neutrals carry a hint of the green accent. The page is near-white: cards
+     separate by their hairline, not by contrast with a grey. */
+  --color-ink: #1a1f1c;
+  --color-ink-mid: #646b67;
+  --color-ink-soft: #a7aeaa;
+  --color-ground: #f6f7f5;
+  --color-surface: #ffffff;
+  --color-surface-alt: #fafbfa;
+  --color-rule: #e3e7e4;
+  --color-rule-strong: #cdd3cf;
+  /* The one accent. */
+  --color-accent: #2e6b55;
+  --color-accent-ink: #1f4f3e;
+  --color-accent-wash: #dff7ec;
+  --color-on-accent: #ffffff;
+  --color-hover: #d3f0e3;
+  /* Status and series tones. */
+  --color-info: #2b6cb0;
+  --color-info-wash: #e3eefb;
+  --color-violet: #7a4fc4;
+  --color-violet-wash: #efe8fb;
+  --color-ok: #2fa84f;
+  --color-ok-wash: #e7f7eb;
+  --color-warn: #c77816;
+  --color-warn-wash: #fbeedd;
+  --color-warn-ink: #9a5a00;
+  --color-danger: #d93b3b;
+  --color-danger-wash: #fbe7e7;
+  --color-btn-secondary-bg: #1c1c1e;
+  --color-btn-secondary-bg-hover: #333336;
+  --color-btn-secondary-fg: #ffffff;
+  /* App chrome: a graphite sidebar with an accent tint, dark in both themes so
+     navigation separates from content. Text on it has its own tokens. */
+  --color-chrome: #27302c;
+  --color-chrome-ink: #f1f4f2;
+  --color-chrome-mid: #b0bab5;
+  --color-chrome-active: #3a4943;
+  --color-chrome-hover: #313c37;
+  --color-chrome-rule: rgba(255, 255, 255, 0.08);
+  /* The dimmed backdrop behind a dialog or sheet. */
+  --color-scrim: rgba(0, 0, 0, 0.38);
+
+  --font-sans: 'Instrument Sans Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-display: 'Newsreader Variable', 'Iowan Old Style', Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-pill: 9999px;
+
+  --text-display-xl: 2.75rem;
+  --text-display-lg: 2rem;
+  --text-display-md: 1.75rem;
+  --text-h1: 1.5rem;
+  --text-h2: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-small: 0.8125rem;
+  /* 12px: the smallest text in the system, badges and table headers included. */
+  --text-label: 0.75rem;
+
+  --default-transition-timing-function: ease-out;
+
+  --animate-spinner: spinner 700ms linear infinite;
+  @keyframes spinner {
+    to { rotate: 360deg; }
+  }
+
+  /* Loading skeleton: breathes between full and 60%, without moving. */
+  --animate-skeleton: skeleton 1.4s ease-in-out infinite;
+  @keyframes skeleton {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+
+  /* Motion (DESIGN.md): enter in 220ms on the system curve, exit in 150ms
+     ease-in. Only opacity, scale and translate: nothing that moves layout. */
+  --ease-enter: cubic-bezier(.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+
+  --animate-scrim-in: scrim-in 220ms ease-out;
+  @keyframes scrim-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  --animate-scrim-out: scrim-out 150ms var(--ease-exit) forwards;
+  @keyframes scrim-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+
+  --animate-menu-in: menu-in 120ms ease-out;
+  @keyframes menu-in {
+    from { opacity: 0; scale: 0.96; }
+    to { opacity: 1; scale: 1; }
+  }
+
+  --animate-dialog-in: dialog-in 220ms var(--ease-enter);
+  --animate-dialog-out: dialog-out 150ms var(--ease-exit) forwards;
+  @keyframes dialog-in {
+    from { opacity: 0; scale: 0.97; }
+    to { opacity: 1; scale: 1; }
+  }
+  @keyframes dialog-out {
+    from { opacity: 1; scale: 1; }
+    to { opacity: 0; scale: 0.97; }
+  }
+
+  --animate-sheet-in: sheet-in 220ms var(--ease-enter);
+  --animate-sheet-out: sheet-out 150ms var(--ease-exit) forwards;
+  @keyframes sheet-in {
+    from { translate: 0 100%; }
+    to { translate: 0 0; }
+  }
+  @keyframes sheet-out {
+    from { translate: 0 0; }
+    to { translate: 0 100%; }
+  }
+
+  /* Toast and Notice rise 8px with a fade. */
+  --animate-rise-in: rise-in 220ms var(--ease-enter);
+  --animate-rise-out: rise-out 150ms var(--ease-exit) forwards;
+  @keyframes rise-in {
+    from { opacity: 0; translate: 0 8px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  @keyframes rise-out {
+    from { opacity: 1; translate: 0 0; }
+    to { opacity: 0; translate: 0 8px; }
+  }
+
+  /* Success check: a short bounce (0.5 → 1.12 → 1), then a ring fades out. */
+  --animate-pop-in: pop-in 360ms var(--ease-enter);
+  @keyframes pop-in {
+    0% { opacity: 0; scale: 0.5; }
+    60% { opacity: 1; scale: 1.12; }
+    100% { opacity: 1; scale: 1; }
+  }
+  --animate-ripple-out: ripple-out 640ms var(--ease-enter) 180ms both;
+  @keyframes ripple-out {
+    from { opacity: 0.45; scale: 1; }
+    to { opacity: 0; scale: 1.9; }
+  }
+}
+
+:root {
+  /* Shadows are plain variables, not @theme tokens: Tailwind inlines a @theme
+     value into shadow-* utilities, so the dark override would never reach
+     them. The utilities are declared by hand below. */
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-raised: 0 4px 16px rgba(0, 0, 0, 0.1);
+  --shadow-border: 0px 0px 0px 1px oklch(0 0 0 / 0.16), 0px 1px 2px -1px oklch(0 0 0 / 0.12), 0px 2px 4px 0px oklch(0 0 0 / 0.06);
+  --shadow-border-hover: 0px 0px 0px 1px oklch(0 0 0 / 0.22), 0px 1px 2px -1px oklch(0 0 0 / 0.16), 0px 2px 4px 0px oklch(0 0 0 / 0.08);
+  /* A card outline is half a control's: with six cards on screen the
+     control ring drew a grid. */
+  --shadow-ring-card: 0px 0px 0px 1px oklch(0 0 0 / 0.07);
+  --shadow-card: var(--shadow-ring-card), var(--shadow-subtle);
+  /* Field focus: the border turns accent with a 3px halo hugging it. */
+  --shadow-focus: 0 0 0 3px color-mix(in oklab, var(--color-accent) 22%, transparent);
+  --shadow-focus-danger: 0 0 0 3px color-mix(in oklab, var(--color-danger) 20%, transparent);
+  --shadow-menu: var(--shadow-border), var(--shadow-raised);
+}
+
+@layer base {
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.45;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+  }
+  /* Reduced motion, solved once: the state change stays, the travel goes.
+     Not 0: Radix waits for the exit's animationend before unmounting. */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}
+
+/* One scrollbar for the whole app: thin, clear track, pill thumb tinted with
+   the accent. */
+:root {
+  --scroll-thumb: color-mix(in oklch, var(--color-accent) 30%, var(--color-rule-strong));
+  --scroll-thumb-hover: color-mix(in oklch, var(--color-accent) 60%, var(--color-rule-strong));
+}
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+  *:hover { scrollbar-color: var(--scroll-thumb-hover) transparent; }
+}
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb); border: 2px solid transparent; background-clip: padding-box;
+  border-radius: var(--radius-pill);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); border-width: 1px; background-clip: padding-box; }
+
+@utility shadow-subtle { box-shadow: var(--shadow-subtle); }
+@utility shadow-raised { box-shadow: var(--shadow-raised); }
+@utility shadow-border { box-shadow: var(--shadow-border); }
+@utility shadow-border-hover { box-shadow: var(--shadow-border-hover); }
+@utility shadow-focus { box-shadow: var(--shadow-focus); }
+@utility shadow-focus-danger { box-shadow: var(--shadow-focus-danger); }
+@utility shadow-card { box-shadow: var(--shadow-card); }
+@utility shadow-menu { box-shadow: var(--shadow-menu); }
+
+/* Phone / desktop split, usable anywhere (portals included). */
+@custom-variant wide (@media (min-width: 768px));
+@custom-variant narrow (@media not all and (min-width: 768px));
+
+/* A new token goes in all three blocks: the light :root above, the
+   system-preference block and the explicit data-theme="dark" one. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --color-ink: #f5f5f7;
+    --color-ink-mid: #a1a1a6;
+    --color-ink-soft: #6e6e73;
+    --color-ground: #000000;
+    --color-surface: #1c1c1e;
+    --color-surface-alt: #2c2c2e;
+    --color-rule: #38383a;
+    --color-rule-strong: #48484a;
+    --color-accent: #6fb597;
+    --color-accent-ink: #93ccb3;
+    --color-accent-wash: rgba(111, 181, 151, 0.16);
+    --color-on-accent: #0e1f18;
+    --color-hover: rgba(111, 181, 151, 0.12);
+    --color-info: #6aa6ff;
+    --color-info-wash: rgba(106, 166, 255, 0.16);
+    --color-violet: #b18cff;
+    --color-violet-wash: rgba(177, 140, 255, 0.16);
+    --color-ok: #32d74b;
+    --color-ok-wash: rgba(50, 215, 75, 0.16);
+    --color-warn: #ff9f0a;
+    --color-warn-wash: rgba(255, 159, 10, 0.16);
+    --color-warn-ink: #ff9f0a;
+    --color-danger: #ff453a;
+    --color-danger-wash: rgba(255, 69, 58, 0.16);
+    --color-btn-secondary-bg: #2c2c2e;
+    --color-btn-secondary-bg-hover: #3a3a3c;
+    --color-btn-secondary-fg: #f5f5f7;
+    --color-chrome: #101412;
+    --color-chrome-active: #22302a;
+    --color-chrome-hover: #19211d;
+    --color-scrim: rgba(0, 0, 0, 0.6);
+    --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-raised: 0 4px 16px rgba(0, 0, 0, 0.6);
+    --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+    --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.13);
+    --shadow-ring-card: 0 0 0 1px oklch(1 0 0 / 0.08);
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #f5f5f7;
+  --color-ink-mid: #a1a1a6;
+  --color-ink-soft: #6e6e73;
+  --color-ground: #000000;
+  --color-surface: #1c1c1e;
+  --color-surface-alt: #2c2c2e;
+  --color-rule: #38383a;
+  --color-rule-strong: #48484a;
+  --color-accent: #6fb597;
+  --color-accent-ink: #93ccb3;
+  --color-accent-wash: rgba(111, 181, 151, 0.16);
+  --color-on-accent: #0e1f18;
+  --color-hover: rgba(111, 181, 151, 0.12);
+  --color-info: #6aa6ff;
+  --color-info-wash: rgba(106, 166, 255, 0.16);
+  --color-violet: #b18cff;
+  --color-violet-wash: rgba(177, 140, 255, 0.16);
+  --color-ok: #32d74b;
+  --color-ok-wash: rgba(50, 215, 75, 0.16);
+  --color-warn: #ff9f0a;
+  --color-warn-wash: rgba(255, 159, 10, 0.16);
+  --color-warn-ink: #ff9f0a;
+  --color-danger: #ff453a;
+  --color-danger-wash: rgba(255, 69, 58, 0.16);
+  --color-btn-secondary-bg: #2c2c2e;
+  --color-btn-secondary-bg-hover: #3a3a3c;
+  --color-btn-secondary-fg: #f5f5f7;
+  --color-chrome: #101412;
+  --color-chrome-active: #22302a;
+  --color-chrome-hover: #19211d;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-raised: 0 4px 16px rgba(0, 0, 0, 0.6);
+  --shadow-border: 0 0 0 1px oklch(1 0 0 / 0.08);
+  --shadow-border-hover: 0 0 0 1px oklch(1 0 0 / 0.13);
+  --shadow-ring-card: 0 0 0 1px oklch(1 0 0 / 0.08);
+}
