@@ -90,3 +90,23 @@ Everything we depend on that we did not write. Versions are pinned exactly.
 | devnet | [`@bloxbean/yaci-devkit`](https://devkit.yaci.xyz) | 0.12.0 | MIT | Local devnet (global tool, not a dependency) |
 
 The gift-card validators and bindings are the `cardano-init` scaffold example; they are replaced by our own validators (see `spec/`). Dependencies for the Base Sepolia side (x402 client, viem) are listed here when they are added.
+
+## Demo setup: x402 API on Base Sepolia
+
+The demo buys from our own x402 seller (`off-chain/src/base/seller.ts`), which charges $0.001 in test USDC per call.
+
+1. Get test USDC on Base Sepolia at https://faucet.circle.com for the paying key.
+2. Put the payer's `0x…` private key in a file **outside the repo** and point `EVM_KEY_FILE` at it.
+3. Start the seller, paying to any address you control (defaults to the key's own address):
+
+   ```bash
+   cd off-chain
+   SELLER_PAY_TO=0xYourAddress PORT=4021 npx tsx src/base/cli.ts seller
+   ```
+4. Pay it from a script. It prints the response and the Base Sepolia settlement tx hash:
+
+   ```bash
+   EVM_KEY_FILE=/path/to/key npx tsx src/base/cli.ts pay "http://127.0.0.1:4021/quote?item=coffee"
+   ```
+
+Payments are `exact` x402 v2 (gasless for the payer: the facilitator at `x402.org/facilitator` submits the transfer), so the payer needs USDC but no ETH.
