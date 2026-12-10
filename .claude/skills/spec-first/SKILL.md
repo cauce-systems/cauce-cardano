@@ -6,7 +6,7 @@ description: Use before changing anything in on-chain/ (a validator, minting pol
 # Spec first
 
 `spec/` is the statement of intent that validator code is reviewed against.
-Its conventions are in `spec/README.md`, and `spec/giftcard.md` shows the shape.
+Its conventions are in `spec/README.md`, and `spec/settlement.md` shows the shape.
 This skill covers how we use it under time pressure.
 
 ## Steps

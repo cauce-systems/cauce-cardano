@@ -71,9 +71,14 @@ A local throwaway chain for development and integration tests. Its `dev` is a **
 
 `spec/` holds the protocol's specification as plain Markdown: actors, assets, validators, transactions and invariants. It is the statement of intent the code is reviewed against. **Read the relevant spec before changing a validator or transaction, and update it in the same change.** If the code and the spec disagree, flag it rather than silently picking one.
 
-## The worked example
+## Our validators
 
-Every generated project ships the **same** worked example — a **gift card**: a one-shot minting policy that mints a unique token gated by a specific UTxO, plus a `redeem` validator that releases a locked gift when the token is burned. On- and off-chain sides share the same parameter ABI through the blueprint, which is why the project builds and its tests pass out of the box. Use it as the template for real logic; replace it, don't accrete around it. Its human-readable specification, when present, is under [`spec/`](spec/).
+The scaffold's gift-card example has been replaced by three validators:
+
+- `settlement` (spend): conditional payments that the relayer pays outside Cardano, and prepaid tabs paid out on signed vouchers. Spec: [`spec/settlement.md`](spec/settlement.md).
+- `pool` (spend) and `share` (mint): the liquidity pool that fronts the relayer, and its share token. Spec: [`spec/pool.md`](spec/pool.md).
+
+Their shared types are in `on-chain/lib/cauce/types.ak`. Off-chain code binds to them by blueprint title (`off-chain/src/contract.ts`, `VALIDATOR_TITLES`).
 
 ## Cardano knowledge: use cardano-dev-skills
 

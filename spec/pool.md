@@ -63,7 +63,9 @@ settlement contract.
 
 ## Datum
 
-The pool UTxO's inline datum:
+The pool UTxO's inline datum. The validator declares its datum as `Data`,
+because payouts at the same address carry other datums, and decodes the pool
+UTxO's datum as `PoolDatum` itself:
 
 ```aiken
 type PoolDatum {
@@ -89,8 +91,9 @@ type PoolRedeemer {
 }
 ```
 
-Payouts can be spent with any redeemer, because their rule only asks that the
-pool UTxO is spent too.
+Payouts are spent with any `PoolRedeemer` value (off-chain builders use
+`Collect`). Their rule ignores which one and only asks that the pool UTxO is
+spent too.
 
 ## Share math
 
@@ -155,7 +158,7 @@ The policy doesn't know the pool address (that would be a cycle). The launcher
 sends the NFT to the pool address, and off-chain code checks it before anyone
 deposits (see [Trust assumptions](#trust-assumptions)).
 
-Redeemer: unit. The case is read from the mint field.
+Redeemer: ignored (any `Data`). The case is read from the mint field.
 
 ### `pool` (spending validator)
 
