@@ -16,6 +16,17 @@ cauce-cardano/
 └── README.md
 ```
 
+## Toolchain
+
+Install these before running anything. `just build` and `just test` pass on the unmodified scaffold with exactly these versions.
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| [Aiken](https://aiken-lang.org) | v1.1.24 | `aiken --version` |
+| [just](https://just.systems) | 1.59.0 | any recent 1.x works |
+| [Yaci DevKit](https://devkit.yaci.xyz) | 0.12.0 | `npm install -g @bloxbean/yaci-devkit`; `yaci-devkit --help` starts the devnet instead of printing help |
+| Node.js | 24.x | the off-chain package is ESM |
+
 ## Quick Start
 
 ```bash
@@ -58,9 +69,24 @@ just test-integration
 
 ## Network
 
-The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project is generated for **preview**:
+The active network is controlled by a single variable — `CARDANO_NETWORK` in [`.env`](.env) — which every component reads at runtime. This project targets **preprod** (hackathon requirement):
 
 ```bash
-CARDANO_NETWORK=preview
+CARDANO_NETWORK=preprod
 ```
 To target a different network, edit that one line to `preview`, `preprod`, or `mainnet` and re-run your component's `just` task. Public networks also require a [Demeter](https://demeter.run) API key for that network (`DEMETER_API_KEY`) — set it alongside `CARDANO_NETWORK` in `.env`.
+
+## Third-party code
+
+Everything we depend on that we did not write. Versions are pinned exactly.
+
+| Component | Package | Version | License | Use |
+|-----------|---------|---------|---------|-----|
+| off-chain | [`@contracts-library/meshjs`](https://github.com/input-output-hk/contracts-library) (ContractsLibrary, required by the hackathon rules) | 0.2.0 | Apache-2.0 | Smart wallet, spending limits, allow-lists and Settings |
+| off-chain | [`@meshsdk/core`](https://meshjs.dev) | 2.0.1 | Apache-2.0 | Transaction building and submission |
+| off-chain | [`@meshsdk/core-cst`](https://meshjs.dev) | 2.0.1 | Apache-2.0 | Peer dependency of ContractsLibrary |
+| off-chain | [`dotenv`](https://github.com/motdotla/dotenv) | ^16 | BSD-2-Clause | Reads `.env` |
+| on-chain | [`aiken-lang/stdlib`](https://github.com/aiken-lang/stdlib) | v4.0.0 | Apache-2.0 | Aiken standard library |
+| devnet | [`@bloxbean/yaci-devkit`](https://devkit.yaci.xyz) | 0.12.0 | MIT | Local devnet (global tool, not a dependency) |
+
+The gift-card validators and bindings are the `cardano-init` scaffold example; they are replaced by our own validators (see `spec/`). Dependencies for the Base Sepolia side (x402 client, viem) are listed here when they are added.
