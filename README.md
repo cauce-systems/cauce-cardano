@@ -46,17 +46,25 @@ Three Cardano validators carry the protocol:
     order goes to the pool. If the purchase fails the relayer cancels; if no
     one acts before the deadline, anyone can refund. Either way the agent gets
     everything back.
-  - **Tab** (prepaid). The agent prepays a balance for one payee and signs an
-    ed25519 voucher for the cumulative amount owed on every call, off-chain.
-    The payee claims with the newest voucher: 99% to the payee, 1% to Cauce.
-    After expiry the owner closes the tab and recovers what was not claimed.
+  - **Tab** (prepaid). The tab's owner prepays a balance for one payee. The
+    agent signs an ed25519 voucher for the cumulative amount owed on every
+    call, off-chain. The payee claims with the newest voucher and gets 99% of
+    what is owed since the last claim. Cauce's 1% stays in the tab and moves
+    to the pool when the tab closes (when the payee is the pool itself, it
+    travels with the payout). After expiry anyone can close the tab: the
+    owner gets back what was not claimed, less Cauce's accrued fees.
 - **`pool`** (spend) and **`share`** (mint): investors deposit ADA and receive
   share tokens. The relayer draws on the pool to fund its Base balance; the 1%
   pool fee on every order raises the share value without minting new shares.
   Cauce's 1% is held apart in the pool and paid to the treasury in batches.
 
 Fees and caps live in a Settings UTxO (the ContractsLibrary `settings`
-contract), which both validators read as a reference input.
+contract). The validators read it as a reference input where fees or caps
+apply: `Release` and `Claim` in `settlement`, and a `Rebalance` that raises
+the pool's outside balance.
+
+The diagram shows the design in the specs; none of it is deployed yet (see
+[What works today](#what-works-today)).
 
 ```mermaid
 flowchart TB
@@ -82,6 +90,7 @@ flowchart TB
     investor -- "deposits ADA, gets shares" --> pool
     settlement -- "released order:<br/>price + 1% pool fee + 1% Cauce fee" --> pool
     settlement -- "99% of each tab claim" --> provider
+    settlement -- "tabs' Cauce fees, at close" --> pool
     pool -- "funds the Base balance" --> relayer
     relayer -- "pays in USDC" --> api
     relayer -- "signs Release with the Base tx hash" --> settlement
@@ -103,26 +112,29 @@ faucet, and the pool records it as bookkeeping. Both are stated in the specs.
 
 ## Why Cardano
 
-These follow from how the protocol is specified, not from benchmarks:
+These are properties of the design in `spec/`. The validators that enforce
+them are still being written (#9, #10, #11, #12, #14), so read each one as
+what the protocol is specified to do:
 
-- **Refunds don't depend on anyone's goodwill.** An order's refund path is a
-  validator rule: after the deadline anyone can submit it, and the money can
-  only go to the buyer's address in the datum. Every payout in `settlement`
-  goes to an address fixed by the datum or a parameter, so whoever submits a
-  transaction can't redirect funds.
+- **Refunds don't depend on anyone's goodwill.** An order's refund path is
+  specified as a validator rule: after the deadline anyone can submit it, and
+  the money can only go to the buyer's address in the datum. Every payout in
+  `settlement` goes to an address fixed by the datum or a parameter, so
+  whoever submits a transaction can't redirect funds.
 - **Each payment is its own UTxO.** An order or a tab is a separate output
   with its own datum, so orders and tabs settle independently; only the pool
   has a single state UTxO.
 - **Vouchers are checked on-chain.** The tab voucher is an ed25519 signature
-  over a fixed byte layout (`spec/settlement.md`), checked in Aiken with
-  `verify_ed25519_signature`. Calls cost nothing on-chain until the provider
-  claims.
-- **The agent's spending is capped by a script.** The agent pays from a
+  over a fixed byte layout (`spec/settlement.md`), to be checked in Aiken with
+  `verify_ed25519_signature` (#10). Calls cost nothing on-chain until the
+  provider claims.
+- **The agent's spending is capped by a script.** The agent is to pay from a
   ContractsLibrary smart wallet with a lovelace cap and a script allow-list
-  (decision D-15 in [`docs/tech-decisions.md`](docs/tech-decisions.md)), so a
-  leaked agent key is bounded by the wallet's caps.
+  (decision D-15 in [`docs/tech-decisions.md`](docs/tech-decisions.md), #14),
+  so a leaked agent key is bounded by the wallet's caps.
 - **Fees are bounded on-chain.** Fees and caps come from a Settings UTxO with
-  a hard ceiling of 3% each and an apply delay before a change takes effect.
+  a hard ceiling of 3% each and an apply delay before a change takes effect
+  (#12).
 
 ## What works today
 
@@ -130,8 +142,8 @@ These follow from how the protocol is specified, not from benchmarks:
 |---|---|---|
 | Protocol spec for `settlement`, `pool`, `share` (v2.1) | Done | [`spec/`](spec/), #2, #42, #49 |
 | Validator skeletons with the final datum, redeemer and parameter types; the blueprint `plutus.json` they produce | Done. Every spend and mint path fails on purpose until implemented | #3 |
-| Off-chain library bound to the blueprint by validator title; chain provider from `.env` (Yaci DevKit or Demeter) | Done | `off-chain/src/` |
-| Devnet integration smoke test (`just test-integration`) | Done. Skips and passes when `yaci-devkit` isn't installed | `devnet/` |
+| Off-chain library bound to the blueprint by validator title | Done. No transaction builders yet (#20). Its chain provider from `.env` (Yaci DevKit or Demeter) comes from the scaffold | `off-chain/src/` |
+| Devnet integration smoke test (`just test-integration`) | From the cardano-init scaffold. Skips and passes when `yaci-devkit` isn't installed | `devnet/` |
 | Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Runs on **sample data** behind an adapter; the preprod adapter is pending | #23, #44 |
 | Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Runs on **sample data** behind an adapter; the real adapter is pending | #24, #46 |
 | `just frontend` starts the dashboard with one command | Done | #25 |
@@ -158,13 +170,14 @@ These follow from how the protocol is specified, not from benchmarks:
 |---|---|---|
 | [Aiken](https://aiken-lang.org) | v1.1.24 | `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org \| sh`, then `aikup install v1.1.24` |
 | [just](https://just.systems) | 1.x | `brew install just` (or your package manager) |
-| [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) | 0.12.0 | `npm install -g @bloxbean/yaci-devkit@0.12.0` |
+| [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) | 0.12.0 (the version we test with) | `npm install -g @bloxbean/yaci-devkit@0.12.0` |
 | Node.js | 24 (pinned in [`.nvmrc`](.nvmrc); D-04 in `docs/tech-decisions.md`) | [nodejs.org](https://nodejs.org) or your version manager (`nvm use`) |
-| Docker | any recent | Needed by Yaci DevKit |
+| Docker | any recent | Only for Yaci DevKit's Docker distribution; the npm CLI above doesn't need it |
 
-Yaci DevKit and Docker are only needed for the devnet test and a local
-devnet. Without `yaci-devkit` installed, the devnet stage of `just test`
-skips itself and passes.
+Yaci DevKit is only needed for the devnet test and a local devnet. Without
+`yaci-devkit` installed, the devnet stage of `just test` skips itself and
+passes. On Apple Silicon without Rosetta the devnet stage may fail until #52
+lands.
 
 ### Quick start
 
@@ -229,12 +242,17 @@ root [`.env`](.env), which every component reads:
 CARDANO_NETWORK=preprod
 ```
 
-How each component reaches the chain follows from which keys are set, never
-from hand wiring (golden rule 3 in [`AGENTS.md`](AGENTS.md)):
+The code also accepts `preview` and `mainnet`; Demeter API keys are per
+network.
+
+How each component picks its chain provider follows from which keys are set,
+never from hand wiring (golden rule 3 in [`AGENTS.md`](AGENTS.md)). Today
+this only selects the provider: nothing reads from or submits to preprod yet
+(#20, #44, #46).
 
 | Component | Local devnet running (`INDEXER_URL` set in `.env`) | No local devnet |
 |---|---|---|
-| Off-chain (`off-chain/`) | Yaci DevKit's Blockfrost-compatible API, no key | [Demeter](https://demeter.run)'s Blockfrost-compatible API; needs `DEMETER_API_KEY` and `MNEMONIC` in `off-chain/.env.local` (see `off-chain/.env.example`) |
+| Off-chain (`off-chain/`) | Yaci DevKit's Blockfrost-compatible API; no API key, but needs `MNEMONIC` in `off-chain/.env.local` | [Demeter](https://demeter.run)'s Blockfrost-compatible API; needs `DEMETER_API_KEY` and `MNEMONIC` in `off-chain/.env.local` (see `off-chain/.env.example`) |
 | Dashboard (`frontend/`) | Yaci DevKit's API | [Koios](https://koios.rest), no key needed. Optional Blockfrost: set `VITE_BLOCKFROST_PROJECT_ID` in `frontend/.env.local` (see `frontend/.env.example`) |
 
 `just -f devnet/Justfile dev` writes `INDEXER_URL`, `INDEXER_PORT` and
@@ -283,15 +301,22 @@ In use today:
 |---|---|---|
 | [Aiken](https://aiken-lang.org) and [aiken-lang/stdlib](https://github.com/aiken-lang/stdlib) | v1.1.24, stdlib v4.0.0 | Validators |
 | [MeshJS](https://meshjs.dev) `@meshsdk/core` | 2.0.1 | Off-chain library, chain providers |
+| [dotenv](https://github.com/motdotla/dotenv) | see `off-chain/package.json` | Off-chain reads `.env` files |
 | [Yaci DevKit](https://devkit.yaci.xyz) | 0.12.0 | Local devnet and integration test |
 | [cardano-init](https://github.com/input-output-hk/cardano-init) | — | Project scaffold (first commit) |
 | [Vite](https://vite.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) | see `frontend/package.json` | Dashboard |
-| [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons | see `frontend/package.json` | Dashboard components |
+| [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons, `clsx`, `tailwind-merge`, Fontsource (Instrument Sans, Newsreader) | see `frontend/package.json` | Dashboard components and fonts |
 | [Vitest](https://vitest.dev) | see `package.json` files | Off-chain and dashboard tests |
-| [Koios](https://koios.rest), [Blockfrost](https://blockfrost.io), [Demeter](https://demeter.run) | public APIs | Reading and submitting to preprod |
 
 The dashboard's CIP-30 wallet connection is written by hand
-(`frontend/src/wallet/`), with no wallet SDK.
+(`frontend/src/wallet/`), with no wallet SDK. (D-17 in
+`docs/tech-decisions.md` still proposes `@meshsdk/react`; the code doesn't
+use it.)
+
+Chain data APIs, configured as providers but not yet called (#20, #44, #46):
+[Koios](https://koios.rest) and [Blockfrost](https://blockfrost.io) for the
+dashboard, [Demeter](https://demeter.run)'s Blockfrost-compatible API for
+off-chain.
 
 Planned, per [`docs/tech-decisions.md`](docs/tech-decisions.md), and not in the
 tree yet:
@@ -301,6 +326,7 @@ tree yet:
 | [ContractsLibrary](https://github.com/input-output-hk/contracts-library-aiken) (`@contracts-library/meshjs`, Aiken `contracts-library-aiken`) | 0.2.0 | Settings instance, agent mandate wallet | #4, #12, #14 |
 | `@x402/fetch`, `@x402/evm`, `@x402/express`, `viem` | — | Paying and charging x402 APIs on Base Sepolia | #5, #17, #18 |
 | `@modelcontextprotocol/sdk` | — | MCP server for Claude | #19 |
+| [cardano-x402-facilitator](https://github.com/cardano-foundation/cardano-x402-facilitator) | — | x402 payments on Cardano, if it can pay a script with an inline datum (D-10, still open) | #8 |
 
 ## Built during the hackathon
 
