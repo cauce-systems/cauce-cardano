@@ -36,7 +36,9 @@ fi
 
 # yaci-devkit downloads an x86_64 cardano-node. On Apple Silicon without
 # Rosetta it can't start, so default to Yaci's built-in node (yano) there.
-# An explicit NODEMODE always wins; Linux (CI) is unaffected.
+# An explicit NODEMODE always wins; Linux (CI) is unaffected. yaci-cli maps
+# the NODEMODE env var onto its nodeMode setting. Same check as the `dev`
+# recipe in ../Justfile: keep them in sync.
 if [ -z "${NODEMODE:-}" ] && [ "$(uname -sm)" = "Darwin arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
   export NODEMODE=yano-only
   echo "• Apple Silicon without Rosetta: using NODEMODE=yano-only."
