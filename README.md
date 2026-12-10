@@ -23,7 +23,7 @@ cauce-cardano/
 | [Aiken](https://aiken-lang.org) | v1.1.24 | `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org \| sh`, then `aikup install v1.1.24` |
 | [just](https://just.systems) | 1.x | `brew install just` (or your package manager) |
 | [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) | 0.12.0 | `npm install -g @bloxbean/yaci-devkit@0.12.0` |
-| Node.js | 22 (see D-04 in `docs/tech-decisions.md`) | [nodejs.org](https://nodejs.org) or your version manager |
+| Node.js | 24 (see D-04 in `docs/tech-decisions.md`) | [nodejs.org](https://nodejs.org) or your version manager |
 | Docker | any recent | Needed by Yaci DevKit |
 
 Then install the off-chain dependencies once: `cd off-chain && npm ci`.
