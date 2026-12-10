@@ -2,9 +2,13 @@
 //// Spec: spec/pool.md. Skeleton: every path rejects until A-03 (#11)
 //// implements it.
 
+use aiken/crypto.{VerificationKeyHash}
+use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction, placeholder}
-use cauce/types.{Collect, Deposit, PoolAsset, PoolRedeemer, Rebalance, Redeem}
+use cauce/types.{
+  Collect, Deposit, PayTreasury, PoolRedeemer, Rebalance, Redeem,
+}
 
 // The datum is `Data`, not `PoolDatum`: payouts waiting at the pool address
 // carry any datum (settlement tags them with an output reference). The pool
@@ -12,7 +16,8 @@ use cauce/types.{Collect, Deposit, PoolAsset, PoolRedeemer, Rebalance, Redeem}
 validator pool(
   settings_policy: PolicyId,
   share_policy: PolicyId,
-  pool_asset: PoolAsset,
+  relayer: VerificationKeyHash,
+  treasury: Address,
 ) {
   spend(
     _datum: Option<Data>,
@@ -25,6 +30,7 @@ validator pool(
       Redeem -> fail @"pool: Redeem not implemented (#11)"
       Collect -> fail @"pool: Collect not implemented (#11)"
       Rebalance { .. } -> fail @"pool: Rebalance not implemented (#11)"
+      PayTreasury -> fail @"pool: PayTreasury not implemented (#11)"
     }
   }
 
@@ -41,7 +47,8 @@ fn run(redeemer: PoolRedeemer) -> Bool {
   pool.spend(
     #"00",
     #"01",
-    (#"", #""),
+    #"02",
+    address.from_verification_key(#"03"),
     None,
     redeemer,
     OutputReference { transaction_id: #"00", output_index: 0 },
@@ -63,4 +70,8 @@ test skeleton_rejects_collect() fail {
 
 test skeleton_rejects_rebalance() fail {
   run(Rebalance { outside: 0 })
+}
+
+test skeleton_rejects_pay_treasury() fail {
+  run(PayTreasury)
 }

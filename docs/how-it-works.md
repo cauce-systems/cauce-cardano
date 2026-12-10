@@ -26,7 +26,7 @@ flowchart TB
         settlement["Settlement contract<br/>orders and tabs"]
         pool["Pool contract<br/>+ share token"]
         treasury["Cauce treasury"]
-        settings[("Settings: fees, caps, addresses<br/>read by both contracts")]
+        settings[("Settings: fees and caps<br/>read by both contracts")]
     end
 
     subgraph base["Base"]
@@ -38,8 +38,8 @@ flowchart TB
 
     agent -- "locks an order<br/>or opens a tab" --> settlement
     investor -- "deposits, gets shares" --> pool
-    settlement -- "price + 1% pool fee" --> pool
-    settlement -- "1% Cauce fee" --> treasury
+    settlement -- "the whole order:<br/>price + 1% pool fee + 1% Cauce fee" --> pool
+    pool -- "Cauce's fees, in batches" --> treasury
     settlement -- "99% of each tab claim" --> provider
     pool -- "funds the Base balance" --> relayer
     relayer -- "pays the purchase" --> api
@@ -48,9 +48,9 @@ flowchart TB
 
 ## A purchase (conditional payment)
 
-The agent wants something sold by an x402 API on Base. It pays in Cardano.
-The pool's money on Base pays the API, and the agent's money reimburses the
-pool.
+The agent wants something sold by an x402 API on Base. It pays in ADA on
+Cardano. The pool's money on Base pays the API, and the agent's money
+reimburses the pool. Everything on Cardano is ADA.
 
 ```mermaid
 sequenceDiagram
@@ -60,17 +60,19 @@ sequenceDiagram
     participant R as Relayer
     participant B as x402 API on Base
     participant P as Pool
-    participant T as Cauce treasury
 
-    A->>S: Lock: price + 1% + 1%, with a deadline
+    A->>S: Lock: price + 1% + 1% in ADA, with a deadline
     R->>S: Sees the order, checks price, quote and deadline
     R->>B: Pays the API with the pool's USDC on Base
     B-->>R: Base tx hash
-    R->>S: Release, with a signed report of the Base tx hash
-    S->>P: price + 1% pool fee
-    S->>T: 1% Cauce fee
-    Note over A,T: If no release lands before the deadline,<br/>anyone can Refund and the agent gets everything back.
+    R->>S: Release, signed by the relayer, with the Base tx hash
+    S->>P: The whole order, labeled "1% of this is Cauce's"
+    Note over A,P: If the purchase fails, the relayer Cancels the order at once.<br/>If nobody does anything before the deadline,<br/>anyone can Refund. Either way the agent gets everything back.
 ```
+
+Cauce's 1% is too small to send on its own: Cardano won't create an envelope
+with less than about 1 ADA in it. So the pool keeps it in a separate drawer
+and pays the treasury once it has piled up (see below).
 
 Who can lose money:
 
@@ -78,6 +80,10 @@ Who can lose money:
   tx hash is public, so anyone can check it).
 - **The pool**, if the relayer pays but the release misses the deadline.
   That's why the relayer doesn't pay orders close to their deadline.
+- **Nobody**, if the relayer cancels: the money can only go back to the
+  agent. A refund always goes to a plain wallet address the agent controls,
+  never back into the mandate wallet, which couldn't open an envelope labeled
+  that way.
 
 ## A tab (prepaid, for many small calls)
 
@@ -91,23 +97,26 @@ sequenceDiagram
     participant A as Agent
     participant S as Settlement contract
     participant G as API provider (gateway)
-    participant T as Cauce treasury
+    participant P as Pool
 
-    A->>S: Open the tab: 10 USDC, expires in 7 days
+    A->>S: Open the tab: 50 ADA, expires in 7 days
     loop every API call, off-chain
-        A->>G: Request + voucher "I owe you 0.03 in total"
+        A->>G: Request + voucher "I owe you 0.3 ADA in total"
         G-->>A: Response
-        A->>G: Request + voucher "I owe you 0.06 in total"
+        A->>G: Request + voucher "I owe you 0.6 ADA in total"
         G-->>A: Response
     end
-    G->>S: Claim with the newest voucher (one transaction for many calls)
+    G->>S: Claim with the newest voucher, once 5 ADA are owed
     S->>G: 99% of what was owed since the last claim
-    S->>T: 1%
-    Note over A,G: After expiry, the agent Closes the tab<br/>and gets back what was not claimed.
+    Note over S: The 1% stays in the tab, written on its label
+    Note over A,P: After expiry, the tab is Closed: the agent gets back<br/>what was not claimed, and Cauce's 1% goes to the pool.
 ```
 
 Each voucher states the **total** owed so far, not the price of one call. An
 old voucher is worth less than the last claim, so it can't be cashed twice.
+The provider waits until about 5 ADA are owed before cashing, again so that
+no envelope is too small. If the tab's Cauce fees end up under 2 ADA, they
+are waived and go back to the agent.
 
 ## The pool's money
 
@@ -125,13 +134,16 @@ flowchart TB
     investor -- "1 deposit: money in, shares out" --> poolc
     poolc -- "2 Rebalance: send money out<br/>(at most outside_cap)" --> relayer
     relayer -- "3 pays purchases" --> apis
-    orders -- "4 price + 1% fee back" --> poolc
+    orders -- "4 the whole order back<br/>(price + 1% pool fee + 1% Cauce fee)" --> poolc
     poolc -- "5 redeem: shares in, money out<br/>(only from the Cardano part)" --> investor
+    poolc -- "6 Cauce's fees, once they reach 10 ADA" --> treasury["Cauce treasury"]
 ```
 
-- **Share value** = (money on Cardano + money recorded outside) ÷ shares. The
-  1% fee on every order raises it without minting new shares. That's the
-  investors' yield.
+- **Share value** = (money on Cardano + money recorded outside − Cauce's
+  fees held for the treasury) ÷ shares. The 1% pool fee on every order raises
+  it without minting new shares. That's the investors' yield. Cauce's 1% sits
+  in the same envelope but never counts for the investors, and they can never
+  withdraw it.
 - **Withdrawals come only from the Cardano part.** If most of the money is
   on Base, an investor waits until the relayer brings some back.
 - **The outside balance is capped** by `outside_cap` in Settings, and the
@@ -149,6 +161,8 @@ flowchart TB
 | The relayer misreports the outside balance | Pool | `outside_cap`, and the balance can only grow by money that left the pool |
 | The provider doesn't claim before expiry | Provider | The provider claims in batches, well before expiry |
 | The agent's signing key leaks | Agent | Tab balance, mandate wallet caps |
+| The relayer cancels orders it should have paid | Agent (no purchase) | The money always goes back to the agent |
+| A tab's Cauce fees stay under 2 ADA | Cauce | At most 2 ADA per tab, waived |
 | The share value is stale between a payment and its report | Investors | Caps, frequent rebalances |
 
 The full list, with the reasoning, is under *Trust assumptions* in each spec.

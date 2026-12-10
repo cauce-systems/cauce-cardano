@@ -2,15 +2,20 @@
 //// Spec: spec/settlement.md. Skeleton: every path rejects until it is
 //// implemented (Order: A-01 #9, Tab: A-02 #10).
 
-use cardano/address
+use aiken/crypto.{VerificationKeyHash}
+use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction, placeholder}
 use cauce/types.{
-  Claim, Close, Order, PoolAsset, Refund, Release, SettlementDatum,
+  Cancel, Claim, Close, Order, Refund, Release, SettlementDatum,
   SettlementRedeemer, Tab,
 }
 
-validator settlement(settings_policy: PolicyId, pool_asset: PoolAsset) {
+validator settlement(
+  settings_policy: PolicyId,
+  relayer: VerificationKeyHash,
+  pool_address: Address,
+) {
   spend(
     datum: Option<SettlementDatum>,
     redeemer: SettlementRedeemer,
@@ -22,6 +27,7 @@ validator settlement(settings_policy: PolicyId, pool_asset: PoolAsset) {
       (Order { .. }, Release { .. }) ->
         fail @"settlement: Release not implemented (#9)"
       (Order { .. }, Refund) -> fail @"settlement: Refund not implemented (#9)"
+      (Order { .. }, Cancel) -> fail @"settlement: Cancel not implemented (#9)"
       (Tab { .. }, Claim { .. }) ->
         fail @"settlement: Claim not implemented (#10)"
       (Tab { .. }, Close) -> fail @"settlement: Close not implemented (#10)"
@@ -54,6 +60,7 @@ fn tab() -> SettlementDatum {
     payee: address.from_verification_key(#"01"),
     tab_id: OutputReference { transaction_id: #"00", output_index: 0 },
     claimed: 0,
+    fees: 0,
     expiry: 0,
   }
 }
@@ -61,7 +68,8 @@ fn tab() -> SettlementDatum {
 fn run(datum: SettlementDatum, redeemer: SettlementRedeemer) -> Bool {
   settlement.spend(
     #"00",
-    (#"", #""),
+    #"01",
+    address.from_script(#"02"),
     Some(datum),
     redeemer,
     OutputReference { transaction_id: #"00", output_index: 0 },
@@ -70,11 +78,15 @@ fn run(datum: SettlementDatum, redeemer: SettlementRedeemer) -> Bool {
 }
 
 test skeleton_rejects_release() fail {
-  run(order(), Release { base_tx_hash: #"00", signature: #"00" })
+  run(order(), Release { base_tx_hash: #"00" })
 }
 
 test skeleton_rejects_refund() fail {
   run(order(), Refund)
+}
+
+test skeleton_rejects_cancel() fail {
+  run(order(), Cancel)
 }
 
 test skeleton_rejects_claim() fail {

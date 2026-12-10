@@ -1,10 +1,17 @@
 # Liquidity pool and share token
 
 The pool fronts the money the relayer spends outside Cardano. Investors deposit
-the pool asset and get **shares**. The pool earns its fee on every order the
-settlement contract releases (see [`settlement.md`](settlement.md)). Fees raise
-the value of each share without minting new ones, so a share is redeemed for
-more than it cost.
+ADA and get **shares**. The pool earns its fee on every order the settlement
+contract releases (see [`settlement.md`](settlement.md)). Fees raise the value
+of each share without minting new ones, so a share is redeemed for more than it
+cost.
+
+The pool also **holds Cauce's fees** until they are paid to the treasury
+(decision D2). A released order arrives whole, Cauce's 1% included, and its
+payout tag says how much of it is Cauce's. The pool records that amount as
+`cauce_owed`, keeps it out of the shares' value, and pays it to the treasury
+in batches. Paying 1% as its own output on every order would fall below the
+ledger's minimum UTxO.
 
 Part of the pool's money is outside Cardano: the relayer's balance on Base,
 which it uses to pay orders. The pool records that **outside balance** in its
@@ -21,15 +28,16 @@ Two scripts:
 | Actor | Role |
 |---|---|
 | Launcher | Creates the pool once: mints the state NFT and the first shares against a seed deposit. |
-| Investor | Deposits the pool asset for shares, and redeems shares for the pool asset. |
+| Investor | Deposits ADA for shares, and redeems shares for ADA. |
 | Relayer | Moves money between the pool and its Base balance, and reports the outside balance. **Trusted** (see [Trust assumptions](#trust-assumptions)). |
-| Settlement contract | Pays orders' price plus pool fee into the pool address (release), and pays tabs whose payee is the pool (claim). |
-| Anyone | May collect payouts sitting at the pool address into the pool UTxO. |
+| Settlement contract | Pays whole released orders into the pool address (price, pool fee and Cauce fee), pays tabs whose payee is the pool (claim), and pays tabs' accrued Cauce fees at close. |
+| Cauce | Receives its accrued fees at `treasury`. |
+| Anyone | May collect payouts sitting at the pool address into the pool UTxO, and may pay Cauce's accrued fees to the treasury. |
 
 ## Assets
 
-- **Pool asset**: the same `pool_asset` as the settlement contract: lovelace
-  or the demo stablecoin, per K-02 (#6).
+- **ADA only** (decision D1, #6). Balances, deposits, redemptions and fees
+  are lovelace. "Amount" below means lovelace.
 - **Pool NFT**: exactly one token `(share_policy, "pool")`. It marks the
   **pool UTxO**, the one UTxO that holds the pool's state.
 - **Shares**: fungible tokens `(share_policy, "share")`. Total supply is
@@ -51,15 +59,18 @@ Both tokens share the policy, so the pool needs no second one-shot script.
 |---|---|---|
 | `settings_policy` | `PolicyId` | Our Settings instance (see [`settlement.md` › Settings](settlement.md#settings)). |
 | `share_policy` | `PolicyId` | The `share` policy id. |
-| `pool_asset` | `(PolicyId, AssetName)` | The pool asset. |
+| `relayer` | `VerificationKeyHash` | The relayer's key hash. Must sign `Rebalance`. |
+| `treasury` | `Address` | Cauce's treasury. The only place `cauce_owed` can go. |
 
-`pool` depends on `share`'s hash and not the other way around, so there is
-no cycle. The pool address goes into Settings as `pool_address`, which is how
-the settlement contract finds it.
+`pool` depends on `share`'s hash and not the other way around, and
+`settlement` takes the pool's address as a parameter, so there is no cycle.
+Build order: `share`, `pool`, `settlement`.
 
-From Settings `current` (`CauceSettings`), the pool reads `outside_cap` and
-`relayer_vkey`. It reads them the same way, with the same checks, as the
-settlement contract.
+From Settings `current` (`CauceSettings`), the pool reads only `outside_cap`,
+the same way and with the same checks as the settlement contract. Only
+`Rebalance` needs it, since it is the only operation that can raise the
+outside balance. The others work without Settings, so a broken Settings UTxO
+can't trap investors' money.
 
 ## Datum
 
@@ -69,16 +80,29 @@ UTxO's datum as `PoolDatum` itself:
 
 ```aiken
 type PoolDatum {
-  shares: Int,  // total shares in circulation, > 0 after launch
-  outside: Int, // recorded outside-Cardano balance, in pool-asset units, 0 <= outside <= outside_cap
+  shares: Int,     // total shares in circulation, > 0 after launch
+  outside: Int,    // recorded outside-Cardano balance, in lovelace, 0 <= outside <= outside_cap
+  cauce_owed: Int, // Cauce fees held for the treasury, in lovelace, >= 0
 }
 ```
 
 **Payouts.** UTxOs at the pool address **without** the pool NFT are payouts
-waiting to be collected: release payouts, tab claims, donations. Their datum
-is ignored (settlement tags them with the order or tab reference). Spending
-one is allowed only in a transaction that also spends the pool UTxO, so the
-pool validator's rules account for it.
+waiting to be collected: released orders, tab claims, tab fees at close,
+donations. Spending one is allowed only in a transaction that also spends the
+pool UTxO, so the pool validator's rules account for it.
+
+A payout's datum decides how much of it is Cauce's:
+
+- If it is an inline datum that decodes as settlement's
+  `Payout { ref, cauce_fee }`, then `cauce_fee` of it is Cauce's. The
+  transaction fails unless `0 <= cauce_fee <= ` the payout's lovelace (the
+  collector simply leaves such a payout out).
+- Otherwise (no datum, or another shape) all of it is the shareholders': a
+  donation.
+
+Anyone can send a payout with a made-up `cauce_fee`. That only gives Cauce the
+sender's own money, never the shareholders', because `cauce_fee` can't exceed
+the payout it sits in.
 
 ## Redeemer
 
@@ -88,6 +112,7 @@ type PoolRedeemer {
   Redeem
   Collect
   Rebalance { outside: Int }
+  PayTreasury
 }
 ```
 
@@ -99,19 +124,26 @@ spent too.
 
 For a transaction that spends the pool UTxO:
 
-- `B_in`: the pool asset across **every** input at the pool address (the pool
+- `B_in`: the lovelace across **every** input at the pool address (the pool
   UTxO plus any payouts collected in this transaction).
-- `S`, `O`: `shares` and `outside` from the input datum.
-- `V = B_in + O`: the pool's value.
-- `B_out`, `S'`, `O'`: the pool asset, `shares` and `outside` of the
-  continuing pool output.
+- `S`, `O`, `C`: `shares`, `outside` and `cauce_owed` from the input datum.
+- `F = C + ` the sum of `cauce_fee` over the payouts collected in this
+  transaction: what Cauce is owed once they are in.
+- `V = B_in + O - F`: the pool's value, which belongs to the shareholders.
+- `B_out`, `S'`, `O'`, `C'`: the lovelace, `shares`, `outside` and
+  `cauce_owed` of the continuing pool output.
 
 | Operation | Moves | Rule |
 |---|---|---|
-| Deposit `d = B_out - B_in > 0` | mints `m` shares | `m = floor(d * S / V)`, `m > 0`, `V > 0`, `S' = S + m`, `O' = O` |
-| Redeem `m > 0` shares | burns `m`, pays `p = B_in - B_out` | `p <= floor(m * V / S)`, `B_out >= 0`, `S' = S - m > 0`, `O' = O` |
-| Collect | nothing minted | `B_out = B_in`, `S' = S`, `O' = O` |
-| Rebalance | `w = B_in - B_out` leaves (or `-w` enters) | `S' = S`, `0 <= O' <= outside_cap`, `O' <= O + w` |
+| Deposit `d = B_out - B_in > 0` | mints `m` shares | `m = floor(d * S / V)`, `m > 0`, `V > 0`, `S' = S + m`, `O' = O`, `C' = F` |
+| Redeem `m > 0` shares | burns `m`, pays `p = B_in - B_out` | `p <= floor(m * V / S)`, `S' = S - m > 0`, `O' = O`, `C' = F` |
+| Collect | nothing minted | `B_out = B_in`, `S' = S`, `O' = O`, `C' = F` |
+| Rebalance | `w = B_in - B_out` leaves (or `-w` enters) | `S' = S`, `0 <= O' <= outside_cap`, `O' <= O + w`, `C' = F` |
+| PayTreasury | `t = B_in - B_out` to the treasury | `0 < t <= F`, `C' = F - t`, `S' = S`, `O' = O` |
+
+**Cauce's money stays on Cardano.** In every operation `B_out >= C'`: what
+Cauce is owed is always backed by lovelace in the pool UTxO. A redemption or a
+rebalance can't spend it, and only `PayTreasury` lowers `C`.
 
 **Rounding favors the pool.** Both directions round down: a depositor gets at
 most their fair number of shares, and a redeemer at most their fair amount.
@@ -122,11 +154,20 @@ So `V / S` never decreases through a deposit or a redemption:
 
 The rounding loss stays in the pool for the remaining holders.
 
-**Fees accrue as value, not shares.** A release pays `price + pool_fee` (and
-the order's min-ADA) to the pool address. The relayer had already spent
+**Fees accrue as value, not shares.** A release pays the whole order to the
+pool address: `price + pool_fee + cauce_fee` (and any overpayment and the
+order's min-ADA), tagged with `cauce_fee`. The relayer had already spent
 `price` outside Cardano, so once it reports that spending (Rebalance lowers
-`O` by `price`) and the payout is collected (`B` rises by `price + pool_fee`),
-`V` has grown by `pool_fee` with `S` unchanged. Every share is worth more.
+`O` by `price`) and the payout is collected (`B` rises by the whole order, `F`
+by `cauce_fee`), `V` has grown by `pool_fee` (plus any overpayment) with `S`
+unchanged. Every share is worth more, and Cauce's fee never was.
+
+**Fees go to the treasury in batches.** Anyone can submit `PayTreasury` once
+`C` is worth an output; the treasury output must clear the ledger's minimum
+UTxO, which the ledger enforces. The off-chain sweep pays all of `C` when it
+reaches 10 ADA. It spends the pool UTxO, so it queues with deposits (#11
+measured one accepted write per block); a sweep every few hundred orders
+keeps that rare.
 
 **The outside balance is bounded twice.** `O' <= outside_cap` at all times.
 And `O' <= O + w`: the recorded outside balance can grow only by what leaves
@@ -150,7 +191,7 @@ minted under it.
 
 | Case | Must hold |
 |---|---|
-| Launch (`pool_minted == 1`) | `seed` is spent. `share_minted = d0 >= 1`. There is exactly one output holding the pool NFT. Its inline datum is `PoolDatum { shares: d0, outside: 0 }`, and it holds at least `d0` of the pool asset. |
+| Launch (`pool_minted == 1`) | `seed` is spent. `share_minted = d0 >= 1`. There is exactly one output holding the pool NFT. Its inline datum is `PoolDatum { shares: d0, outside: 0, cauce_owed: 0 }`, and it holds at least `d0` lovelace. |
 | Shares only (`pool_minted == 0`, `share_minted != 0`) | An input holding the pool NFT is spent. The pool validator then checks the amount. |
 | Anything else | Fails. The pool NFT is never burned in the MVP. |
 
@@ -173,16 +214,19 @@ the pool NFT is spent in the same transaction.
    `PoolDatum`.
 3. The continuing output holds no other asset under `share_policy` than the
    NFT. Shares never sit in the pool UTxO.
-4. Settings is read and checked as in the settlement contract.
+4. Every payout input's `cauce_fee`, if it has one, is between 0 and its
+   lovelace.
+5. `C' >= 0` and `B_out >= C'`.
 
 Then, per redeemer, using the [share math](#share-math):
 
 | Redeemer | Must hold |
 |---|---|
-| `Deposit` | `V > 0`. `d > 0`. Exactly `m = floor(d * S / V) > 0` `"share"` minted. `S' = S + m`, `O' = O`. |
-| `Redeem` | Exactly `-m` `"share"` minted, `m > 0`. `S' = S - m > 0`. `p <= floor(m * V / S)`. `O' = O`. |
-| `Collect` | Nothing minted under `share_policy`. `B_out = B_in`, `S' = S`, `O' = O`. |
-| `Rebalance { outside }` | The transaction is signed by `blake2b_224(relayer_vkey)`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`, `outside <= O + (B_in - B_out)`. `S' = S`. |
+| `Deposit` | `V > 0`. `d > 0`. Exactly `m = floor(d * S / V) > 0` `"share"` minted. `S' = S + m`, `O' = O`, `C' = F`. |
+| `Redeem` | Exactly `-m` `"share"` minted, `m > 0`. `S' = S - m > 0`. `p <= floor(m * V / S)`. `O' = O`, `C' = F`. |
+| `Collect` | Nothing minted under `share_policy`. `B_out = B_in`, `S' = S`, `O' = O`, `C' = F`. |
+| `Rebalance { outside }` | Settings read. `relayer` signed the transaction. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`, `outside <= O + (B_in - B_out)`. `S' = S`, `C' = F`. |
+| `PayTreasury` | Nothing minted under `share_policy`. `t = B_in - B_out`, `0 < t <= F`. An output to `treasury` with at least `t` lovelace. `C' = F - t`, `S' = S`, `O' = O`. |
 
 `S' > 0` on Redeem keeps at least one share outstanding, so `V / S` stays
 defined. The launcher keeps its seed shares for this.
@@ -195,36 +239,34 @@ defined. The launcher keeps its seed shares for this.
 |---|---|
 | Inputs | The launcher's `seed` UTxO and funding. |
 | Mint | `+1 "pool"`, `+d0 "share"` under `share(seed)`. |
-| Outputs | Pool UTxO at the pool address: the NFT, `d0` of the pool asset, datum `{ shares: d0, outside: 0 }`. `d0` shares to the launcher. |
-| After | Set `pool_address` in Settings (propose → apply). |
+| Outputs | Pool UTxO at the pool address: the NFT, `d0` lovelace, datum `{ shares: d0, outside: 0, cauce_owed: 0 }`. `d0` shares to the launcher. |
+| After | Build `settlement` with this pool's address as its `pool_address` parameter. |
 
 ### Deposit
 
 | | |
 |---|---|
 | Inputs | Pool UTxO (`Deposit`), any payouts to collect, the investor's funds. |
-| Reference inputs | Settings. |
 | Mint | `+m "share"`. |
-| Outputs | Continuing pool UTxO with `d` more pool asset and `shares + m`. `m` shares to the investor. |
+| Outputs | Continuing pool UTxO with `d` more lovelace and `shares + m`. `m` shares to the investor. |
 
 ### Redeem
 
 | | |
 |---|---|
 | Inputs | Pool UTxO (`Redeem`), any payouts to collect, the investor's shares. |
-| Reference inputs | Settings. |
 | Mint | `-m "share"`. |
-| Outputs | Continuing pool UTxO with `p` less pool asset and `shares - m`. `p` to the investor. |
+| Outputs | Continuing pool UTxO with `p` less lovelace and `shares - m`. `p` to the investor. |
 
 ### Collect
 
 | | |
 |---|---|
 | Inputs | Pool UTxO (`Collect`) and one or more payouts at the pool address. |
-| Reference inputs | Settings. |
-| Outputs | Continuing pool UTxO holding the sum. |
+| Outputs | Continuing pool UTxO holding the sum, with `cauce_owed` raised by the payouts' `cauce_fee`. |
 
-Anyone can collect. It never hurts holders, since it only adds to `B`.
+Anyone can collect. It never hurts holders: it adds to `B` at least as much as
+it adds to `C`.
 
 ### Rebalance
 
@@ -233,11 +275,20 @@ Anyone can collect. It never hurts holders, since it only adds to `B`.
 | Inputs | Pool UTxO (`Rebalance { outside }`), any payouts, and, when bringing money back, the relayer's funds. |
 | Reference inputs | Settings. |
 | Signers | The relayer. |
-| Outputs | Continuing pool UTxO with the new `outside`. When sending money out, `w` of the pool asset to the relayer. |
+| Outputs | Continuing pool UTxO with the new `outside`. When sending money out, `w` lovelace to the relayer. |
 
 Used for three things: sending money out to fund Base (`w > 0`, `outside`
 rises by at most `w`), bringing it back (`w < 0`, `outside` falls), and
 reporting what the relayer spent on orders (`w = 0`, `outside` falls).
+
+### PayTreasury
+
+| | |
+|---|---|
+| Inputs | Pool UTxO (`PayTreasury`), any payouts to collect. |
+| Outputs | Continuing pool UTxO with `t` less lovelace and `cauce_owed - t`. `t` lovelace to `treasury`. |
+
+Anyone can submit it: the money can only go to the treasury.
 
 ## Invariants
 
@@ -251,8 +302,16 @@ reporting what the relayer spent on orders (`w = 0`, `outside` falls).
 | INV-P6 | Collecting payouts raises `V` without minting, so fees raise the value per share. | `inv_p6_fees_raise_share_value` |
 | INV-P7 | `0 <= outside <= outside_cap`, and a Rebalance can raise `outside` only by what leaves the pool in the same transaction. | `inv_p7_outside_balance_capped` |
 | INV-P8 | Only the relayer can Rebalance. | `inv_p8_rebalance_requires_relayer` |
-| INV-P9 | A payout at the pool address can be spent only together with the pool UTxO, and its pool asset ends in the continuing pool output (or is accounted for as `p` or `w`). | `inv_p9_payouts_only_into_pool` |
-| INV-P10 | No deposit is accepted when `V == 0`, and a redemption can't burn the last share. | `inv_p10_no_division_by_zero` |
+| INV-P9 | A payout at the pool address can be spent only together with the pool UTxO, and its lovelace ends in the continuing pool output (or is accounted for as `p` or `w`). | `inv_p9_payouts_only_into_pool` |
+| INV-P10 | No deposit is accepted when `V <= 0`, and a redemption can't burn the last share. | `inv_p10_no_division_by_zero` |
+| INV-P11 | Cauce's fees are not part of `V`: collecting a payout raises `cauce_owed` by exactly its `cauce_fee` and the shares' value by the rest. A `cauce_fee` above the payout's lovelace, or negative, fails. | `inv_p11_cauce_fees_held_apart` |
+| INV-P12 | `B_out >= cauce_owed'` in every operation: no redemption or rebalance spends Cauce's money. | `inv_p12_cauce_owed_always_backed` |
+| INV-P13 | `PayTreasury` pays only to `treasury` and lowers `cauce_owed` by exactly what leaves, never below 0. | `inv_p13_treasury_paid_only_what_is_owed` |
+
+INV-P3, INV-P4 and INV-P5 also get **property tests** (Aiken `test` with
+fuzzed `S`, `V`, `d`, `m`): for random inputs, the rounding never mints more
+than the fair share, never pays more than the fair value, and never lowers
+`V / S`.
 
 ## Trust assumptions
 
@@ -274,13 +333,17 @@ reporting what the relayer spent on orders (`w = 0`, `outside` falls).
   fails (`m > 0`). Rounding always costs a depositor less than one share's
   value, and a large seed deposit `d0` keeps one share's value small. The
   donation itself goes to the existing holders, so the attacker pays for it.
-- **One pool UTxO means contention.** Deposits, redemptions and rebalances
-  queue on it. Settlement payouts don't, because they land as separate
-  UTxOs.
+- **One pool UTxO means contention.** Deposits, redemptions, rebalances and
+  treasury sweeps queue on it (#11: of five deposits against the same pool
+  UTxO, one landed per block and the rest retried). Settlement payouts don't,
+  because they land as separate UTxOs, and fees accrue in them until a
+  collect.
+- **Uncollected payouts are invisible.** Until someone collects them, released
+  orders don't count in `V`. The relayer collects with every rebalance.
 
 ## Out of scope
 
-- Several pool assets, or converting between ADA and the stablecoin
+- Assets other than ADA (D1), or converting between ADA and a stablecoin
   on-chain.
 - Withdrawal queues or limits on redemptions.
 - Burning the pool NFT or winding the pool down.
