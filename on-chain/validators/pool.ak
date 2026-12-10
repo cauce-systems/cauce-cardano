@@ -6,9 +6,7 @@ use aiken/crypto.{VerificationKeyHash}
 use cardano/address.{Address}
 use cardano/assets.{PolicyId}
 use cardano/transaction.{OutputReference, Transaction, placeholder}
-use cauce/types.{
-  Collect, Deposit, PayTreasury, PoolRedeemer, Rebalance, Redeem,
-}
+use cauce/types.{Deposit, PayTreasury, PoolRedeemer, Rebalance, Redeem}
 
 // The datum is `Data`, not `PoolDatum`: payouts waiting at the pool address
 // carry any datum (settlement tags them with an output reference). The pool
@@ -28,7 +26,6 @@ validator pool(
     when redeemer is {
       Deposit -> fail @"pool: Deposit not implemented (#11)"
       Redeem -> fail @"pool: Redeem not implemented (#11)"
-      Collect -> fail @"pool: Collect not implemented (#11)"
       Rebalance { .. } -> fail @"pool: Rebalance not implemented (#11)"
       PayTreasury -> fail @"pool: PayTreasury not implemented (#11)"
     }
@@ -62,10 +59,6 @@ test skeleton_rejects_deposit() fail {
 
 test skeleton_rejects_redeem() fail {
   run(Redeem)
-}
-
-test skeleton_rejects_collect() fail {
-  run(Collect)
 }
 
 test skeleton_rejects_rebalance() fail {

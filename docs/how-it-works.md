@@ -115,8 +115,12 @@ sequenceDiagram
 Each voucher states the **total** owed so far, not the price of one call. An
 old voucher is worth less than the last claim, so it can't be cashed twice.
 The provider waits until about 5 ADA are owed before cashing, again so that
-no envelope is too small. If the tab's Cauce fees end up under 2 ADA, they
-are waived and go back to the agent.
+no envelope is too small. When the tab closes, Cauce's 1% goes to the pool in
+one envelope. If it is less than an envelope's minimum (1.5 ADA), the agent's
+leftover tops it up, and the extra goes to the pool's investors.
+
+When the payee is the pool itself (a tab paid to the relayer), the 1% just
+travels inside the pool's payout, labeled as Cauce's, like an order.
 
 ## The pool's money
 
@@ -134,9 +138,9 @@ flowchart TB
     investor -- "1 deposit: money in, shares out" --> poolc
     poolc -- "2 Rebalance: send money out<br/>(at most outside_cap)" --> relayer
     relayer -- "3 pays purchases" --> apis
-    orders -- "4 the whole order back<br/>(price + 1% pool fee + 1% Cauce fee)" --> poolc
+    orders -- "4 the whole order back, collected by the relayer<br/>(price + 1% pool fee + 1% Cauce fee)" --> poolc
     poolc -- "5 redeem: shares in, money out<br/>(only from the Cardano part)" --> investor
-    poolc -- "6 Cauce's fees, once they reach 10 ADA" --> treasury["Cauce treasury"]
+    poolc -- "6 Cauce's fees, all at once when they reach 10 ADA" --> treasury["Cauce treasury"]
 ```
 
 - **Share value** = (money on Cardano + money recorded outside − Cauce's
@@ -162,7 +166,9 @@ flowchart TB
 | The provider doesn't claim before expiry | Provider | The provider claims in batches, well before expiry |
 | The agent's signing key leaks | Agent | Tab balance, mandate wallet caps |
 | The relayer cancels orders it should have paid | Agent (no purchase) | The money always goes back to the agent |
-| A tab's Cauce fees stay under 2 ADA | Cauce | At most 2 ADA per tab, waived |
+| A tab's Cauce fees are smaller than an envelope | Agent | At most 1.5 ADA per tab, to the pool's investors |
+| ADA/USD moves while money sits on Base | Investors | `outside_cap`, frequent reports |
+| The relayer stops collecting payouts | Investors (share value lags) | Only the relayer may collect, so nobody can game the gap; the money waits safely |
 | The share value is stale between a payment and its report | Investors | Caps, frequent rebalances |
 
 The full list, with the reasoning, is under *Trust assumptions* in each spec.

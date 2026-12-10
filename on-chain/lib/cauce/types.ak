@@ -63,7 +63,8 @@ pub type SettlementDatum {
     tab_id: OutputReference,
     /// Cumulative amount already claimed, in lovelace.
     claimed: Int,
-    /// Cauce fees accrued by claims, in lovelace. Paid to the pool at close.
+    /// Cauce fees accrued by claims to a provider, in lovelace. Paid to the
+    /// pool at close.
     fees: Int,
     /// POSIX ms. Claims before it, close after it.
     expiry: Int,
@@ -106,10 +107,10 @@ pub type Voucher {
 pub const voucher_prefix: ByteArray = "cauce/voucher/v1"
 
 /// Lovelace a tab always keeps for its owner.
-pub const tab_reserve: Int = 2_000_000
+pub const tab_reserve: Int = 3_000_000
 
-/// Accrued tab fees below this are waived at close.
-pub const min_fee_payout: Int = 2_000_000
+/// The least lovelace a payout output carries (min-UTxO with margin).
+pub const fee_envelope: Int = 1_500_000
 
 // --------------------------------- Pool ---------------------------------------
 
@@ -129,10 +130,15 @@ pub type PoolDatum {
   cauce_owed: Int,
 }
 
+/// Cauce's accrued fees are paid to the treasury only once they reach this.
+pub const min_treasury_payout: Int = 10_000_000
+
 pub type PoolRedeemer {
   Deposit
   Redeem
-  Collect
+  /// The relayer moves money to or from Base, reports `outside`, and is the
+  /// only one who collects payouts into the pool.
   Rebalance { outside: Int }
+  /// Anyone: pays all of `cauce_owed` to the treasury.
   PayTreasury
 }

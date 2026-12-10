@@ -12,9 +12,10 @@ Cauce. It has two modes, picked by the datum:
 - **Prepaid tab** (`Tab`). The owner prepays a balance for one payee (an API
   provider, or the pool when the payee is the relayer). The agent signs
   off-chain vouchers for a growing cumulative amount. The payee claims the
-  difference since the last claim: 99% goes to the payee and 1% stays in the
-  tab as Cauce's fee, which moves to the pool when the tab closes. After
-  expiry, the owner recovers what was not claimed.
+  difference since the last claim: 99% goes to the payee and 1% is Cauce's
+  fee. When the payee is the pool, the fee travels in the same payout. When
+  it is a provider, the fee stays in the tab and moves to the pool when the
+  tab closes. After expiry, the owner recovers what was not claimed.
 
 Fees and caps come from the protocol's **Settings instance** (see
 [Settings](#settings)). The relayer's key and the pool's address are validator
@@ -27,9 +28,9 @@ parameters.
 | Buyer | Locks an `Order`. Usually funded from the agent's mandate wallet. Gets the refund, so it must be a **key address** (see [Trust assumptions](#trust-assumptions)). |
 | Owner | Opens and funds a `Tab`. Gets the unclaimed balance back, so it must be a key address too. |
 | Agent | Holds the ed25519 key named in a tab. Signs vouchers off-chain. Never needs to submit a transaction. |
-| Payee | Receives tab payouts: an API provider, or the pool for tabs paid to the relayer. |
+| Payee | Receives tab payouts: an API provider (a key address), or the pool for tabs paid to the relayer. |
 | Relayer | Pays orders on Base, releases them, and may cancel them. **Trusted** (see [Trust assumptions](#trust-assumptions)). |
-| Pool | Receives every released order, and the Cauce fees a tab accrued. Holds Cauce's share apart and pays it to the treasury in batches (see [`pool.md`](pool.md)). |
+| Pool | Receives every released order, and the Cauce fees of every tab claim. Holds Cauce's share apart and pays it to the treasury in batches (see [`pool.md`](pool.md)). |
 | Anyone | May submit refunds after the deadline, claims and closes. Every payout goes to an address fixed by the datum or by a parameter, so the submitter can't redirect funds. |
 
 ## Assets
@@ -212,16 +213,23 @@ Shared notation:
 
 - `own` is the input being validated, `own_ref` its output reference and
   `v_in` the lovelace in it.
-- `reserve = 2_000_000` (2 ADA). A tab always keeps at least this much of the
-  owner's money, so its UTxO stays above the ledger's minimum and `Close`
-  always has something to return.
-- `min_fee_payout = 2_000_000` (2 ADA). Accrued tab fees below this are not
-  paid out at close (see [`Close`](#close-tab)).
+- `tab_reserve = 3_000_000` (3 ADA). A tab always keeps at least this much
+  of the owner's money, so its UTxO stays above the ledger's minimum and
+  `Close` can always pay both the owner and the fee envelope.
+- `fee_envelope = 1_500_000` (1.5 ADA). The least lovelace an output carrying
+  a `Payout` datum needs to clear the ledger's minimum UTxO, with margin
+  (about 1.2 ADA at current parameters).
+- "Pays `x`": the output's address has the same **payment credential** as
+  `x`. The stake credential must match too unless stated otherwise.
+- "Is a key address": the payment credential is a verification key hash.
 - `fee(x, bps) = ceil(x * bps / 10_000)`. Fees round **up**, in favor of the
   party being paid the fee.
 - "Before `t`": the validity range has a finite upper bound `<= t`. "After
   `t`": the validity range has a finite lower bound `> t`. The two never
   overlap, so at any moment only one of each pair of redeemers can succeed.
+  The bound's value is compared regardless of whether the bound is inclusive
+  (the ledger sets upper bounds as exclusive), which only makes each check
+  stricter by one millisecond.
   A transaction whose range has already expired builds fine and is rejected
   by the ledger at submit (#9), so builders must check the clock.
 
@@ -240,8 +248,8 @@ transaction.
 6. With `pool_fee = fee(price, pool_fee_bps)` and
    `cauce_fee = fee(price, cauce_fee_bps)`:
    `v_in >= price + pool_fee + cauce_fee`.
-7. There is an output to `pool_address`, `tag(o, cauce_fee)`, whose value is
-   at least the whole value of `own`.
+7. There is an output to `pool_address`, tagged with exactly
+   `tag(o, cauce_fee)`, whose value is at least the whole value of `own`.
 
 The pool gets everything: the price it already paid outside Cardano, its fee,
 Cauce's fee (marked by the tag so the pool holds it apart), any overpayment
@@ -272,30 +280,42 @@ No time check: after the deadline `Refund` gives the same result. Like
 
 1. Before `expiry`.
 2. Settings read and checked as above.
-3. `amount > claimed`. Let `delta = amount - claimed`,
-   `cauce_fee = fee(delta, cauce_fee_bps)` and `paid = delta - cauce_fee`.
-4. `signature` verifies under `agent_vkey` over the voucher message for
+3. `payee` is a key address, or is `pool_address`. Any other payee fails, so
+   a tab opened with a payee that could never spend its payouts (a script)
+   can't be claimed and goes back to the owner at close.
+4. `amount > claimed`. Let `delta = amount - claimed` and
+   `cauce_fee = fee(delta, cauce_fee_bps)`.
+5. `signature` verifies under `agent_vkey` over the voucher message for
    `Voucher { script: own script hash, tab_id, amount }`.
-5. `v_in - paid >= reserve + fees + cauce_fee`. The tab keeps the owner's
+6. **Payee is the pool** (`payee == pool_address`): there is an output to
+   `pool_address`, tagged with exactly `tag(o, cauce_fee)`, with at least
+   `delta`. Let `out = delta` and `accrued = 0`.
+   **Payee is a provider** (any other key address): there is an output to
+   `payee`, `tag(o, 0)`, with at least `delta - cauce_fee`. Let
+   `out = delta - cauce_fee` and `accrued = cauce_fee`.
+7. `v_in - out >= tab_reserve + fees + accrued`. The tab keeps the owner's
    reserve and every fee it owes Cauce.
-6. If `paid > 0`, there is an output to `payee`, `tag(o, 0)`, with at least
-   `paid`.
-7. There is exactly one output to the `settlement` address (the continuing
+8. There is exactly one output to the `settlement` address (the continuing
    tab), and it has:
    - the same address as `own`, stake credential included;
    - an inline datum equal to the input datum with only `claimed` set to
-     `amount` and `fees` set to `fees + cauce_fee`;
-   - a value equal to `own`'s value minus `paid` lovelace. No other asset
+     `amount` and `fees` set to `fees + accrued`;
+   - a value equal to `own`'s value minus `out` lovelace. No other asset
      leaves.
 
-Cauce's 1% stays inside the tab, recorded in `fees`, so a claim needs only one
-payout output (decision D2). The payee's output still has to clear the
-ledger's minimum UTxO, which is why the gateway batches claims (see
-[Claim batching](#claim-batching)).
+Either way a claim needs only one payout output (decision D2). With a
+provider, Cauce's 1% stays inside the tab, recorded in `fees`. With the pool,
+it travels in the pool's payout and the pool holds it apart. The payout still
+has to clear the ledger's minimum UTxO, which is why the gateway batches
+claims (see [Claim batching](#claim-batching)).
 
 A tab never drains by claims: the continuing output keeps at least
-`reserve + fees`. The agent must not sign a cumulative amount the tab can't
-cover. The payee checks the tab's on-chain balance before serving (#10).
+`tab_reserve + fees`. The agent must not sign a cumulative amount the tab
+can't cover (#10 notes nothing on-chain stops it from signing one). The payee
+checks every voucher before serving: with `v` the tab's lovelace on-chain,
+rule 7 holds for either kind of payee exactly when
+`amount - claimed <= v - tab_reserve - fees`. It keeps the newest voucher
+that passes and stops serving when none does.
 
 Nobody needs to sign the transaction: a voucher is only worth something to the
 payee, who is the only one paid.
@@ -303,12 +323,19 @@ payee, who is the only one paid.
 ### `Close` (Tab)
 
 1. After `expiry`.
-2. If `fees >= min_fee_payout`, there is an output to `pool_address`,
-   `tag(o, fees)`, with at least `fees`, and an output to `owner`,
-   `tag(o, 0)`, with at least the whole value of `own` minus `fees` lovelace.
-3. If `fees < min_fee_payout`, there is an output to `owner`, `tag(o, 0)`,
-   with at least the whole value of `own`. The fee is waived: an output that
-   small would be below the ledger's minimum UTxO.
+2. If `fees == 0`, there is an output to `owner`, `tag(o, 0)`, with at least
+   the whole value of `own`.
+3. If `fees > 0`, with `envelope = max(fees, fee_envelope)`:
+   - there is an output to `pool_address`, tagged with exactly
+     `tag(o, fees)`, with at least `fees`;
+   - there is an output to `owner`, `tag(o, 0)`, with at least the whole
+     value of `own` minus `envelope` lovelace.
+
+When the fees are smaller than an envelope, the owner's reserve tops the
+pool's output up to `fee_envelope`. Cauce gets exactly `fees` (the tag says
+so), and the top-up, at most 1.5 ADA, counts for the pool's shareholders.
+`tab_reserve` is 3 ADA so the owner's output still clears the minimum after
+the top-up.
 
 No Settings read: the fee was fixed when each claim happened.
 
@@ -321,6 +348,15 @@ No Settings read: the fee was fixed when each claim happened.
 | Inputs | The buyer's UTxOs (in the demo, the mandate wallet's). |
 | Outputs | One UTxO at `settlement` with an `Order` inline datum and at least `price + fee(price, pool_fee_bps) + fee(price, cauce_fee_bps)` lovelace. |
 | Validation | None on-chain: nothing is spent from the script. The relayer checks the datum (including that `buyer` is a key address), the value, the quote behind `order_hash` and the deadline before it pays. |
+
+When the buyer pays from the mandate wallet (A-06, #14), the lock is built
+from the wallet library's parts plus the inline `Order` datum: the library's
+own spend builder pays without a datum (#7). The wallet's allow-list must
+contain the settlement address and also the agent's change address, its input
+addresses and the placeholder change address MeshJS uses while estimating
+fees, or input selection fails (#7). The wallet is one UTxO, so one agent's
+purchases go one at a time, and each spend must fit inside one period of the
+monthly cap (#14).
 
 ### Release (Order)
 
@@ -353,8 +389,8 @@ No Settings read: the fee was fixed when each claim happened.
 | | |
 |---|---|
 | Inputs | The owner's UTxOs, including the one whose reference becomes `tab_id`. |
-| Outputs | One UTxO at `settlement` with a `Tab` inline datum (`claimed = 0`, `fees = 0`) and at least `reserve` plus the prepaid balance. |
-| Validation | None on-chain. The payee checks the datum before accepting vouchers. |
+| Outputs | One UTxO at `settlement` with a `Tab` inline datum (`claimed = 0`, `fees = 0`) and at least `tab_reserve` plus the prepaid balance. |
+| Validation | None on-chain. The payee checks the datum before accepting vouchers. The builder refuses an `owner` that isn't a key address and a `payee` that is neither a key address nor `pool_address`. |
 
 ### Claim (Tab)
 
@@ -362,7 +398,7 @@ No Settings read: the fee was fixed when each claim happened.
 |---|---|
 | Inputs | The Tab UTxO, redeemer `Claim { amount, signature }` with the newest voucher. |
 | Reference inputs | The Settings UTxO. |
-| Outputs | Payee payout `tag(o, 0)`. The continuing tab with the new `claimed` and `fees`. |
+| Outputs | The payee's payout (`tag(o, 0)` to a provider, `tag(o, cauce_fee)` to the pool). The continuing tab with the new `claimed` and `fees`. |
 | Validity | Upper bound `<= expiry`. |
 
 ### Close (Tab)
@@ -370,19 +406,20 @@ No Settings read: the fee was fixed when each claim happened.
 | | |
 |---|---|
 | Inputs | The Tab UTxO, redeemer `Close`. |
-| Outputs | The owner's remainder, `tag(o, 0)`. The accrued fees to `pool_address`, `tag(o, fees)`, when `fees >= min_fee_payout`. |
+| Outputs | The owner's remainder, `tag(o, 0)`. When `fees > 0`, at least `max(fees, fee_envelope)` to `pool_address`, `tag(o, fees)`. |
 | Validity | Lower bound `> expiry`. |
 
 ### Claim batching
 
 Not enforced on-chain; it is how the API gateway (#21) avoids outputs below the
 ledger's minimum UTxO (#10: a +10 ADA claim with a separate 1% output was
-rejected). The gateway keeps only the newest voucher for each tab and claims:
+rejected). The gateway keeps the newest voucher that passes its balance check (see
+[`Claim`](#claim-tab)) for each tab, and claims:
 
 - when the unclaimed amount reaches **5 ADA** (the payee then gets 4.95 ADA,
   well above the minimum of about 1.2 ADA for a tagged output), or
 - one hour before `expiry`, if the unclaimed amount pays the payee at least
-  **1.5 ADA**.
+  `fee_envelope` (1.5 ADA).
 
 Below that, the gateway keeps serving against the voucher and claims later.
 Claims don't touch the pool UTxO, so they don't queue behind deposits.
@@ -396,17 +433,19 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-1 | An order's value leaves only to `pool_address` on a release, or to `buyer` on a refund or a cancel. | `inv_1_order_funds_only_to_pool_or_buyer` |
 | INV-2 | `Release` needs the `relayer` signature on the transaction and a 32-byte Base tx hash. Another signer, or a hash of another length, fails. | `inv_2_release_requires_relayer` |
 | INV-3 | `Release` only before `deadline`, `Refund` only after it. An unbounded range fails both. | `inv_3_release_before_refund_after_deadline` |
-| INV-4 | On release, the pool gets the whole order value, tagged with `cauce_fee = fee(price, cauce_fee_bps)`. A lower `cauce_fee` in the tag, or less value, fails. | `inv_4_release_pays_pool_and_tags_cauce_fee` |
+| INV-4 | On release, the pool gets the whole order value, tagged with exactly `cauce_fee = fee(price, cauce_fee_bps)`. A lower or higher `cauce_fee` in the tag, or less value, fails. | `inv_4_release_pays_pool_and_tags_cauce_fee` |
 | INV-5 | An order above `max_order_price`, or locking less than price plus both fees, can't be released. | `inv_5_release_respects_cap_and_fees` |
 | INV-6 | A claim pays only on a voucher signed by `agent_vkey` whose cumulative amount is greater than `claimed`. A replayed or lower voucher, or one signed by another key, fails. | `inv_6_claim_requires_newer_voucher` |
-| INV-7 | After a claim the tab still holds `reserve + fees`. A voucher above what the tab can cover fails. | `inv_7_claim_never_exceeds_balance` |
-| INV-8 | A claim splits `delta` exactly: the payee gets at least `delta - fee(delta, cauce_fee_bps)` and `fees` grows by exactly `fee(delta, cauce_fee_bps)`. | `inv_8_claim_splits_exactly` |
-| INV-9 | A continuing tab keeps its address and every datum field except `claimed` and `fees`, and loses exactly the payee's share in lovelace and nothing else. | `inv_9_tab_continues_unchanged_but_claimed` |
-| INV-10 | `Claim` only before `expiry`, `Close` only after it. `Close` pays the owner everything except accrued fees of at least `min_fee_payout`, which go to the pool tagged as Cauce's. | `inv_10_claim_before_close_after_expiry` |
+| INV-7 | After a claim the tab still holds `tab_reserve + fees`. A voucher above what the tab can cover fails. | `inv_7_claim_never_exceeds_balance` |
+| INV-8 | A claim splits `delta` exactly. To a provider: the payee gets at least `delta - fee(delta, cauce_fee_bps)` and `fees` grows by exactly `fee(delta, cauce_fee_bps)`. To the pool: the pool gets at least `delta`, tagged with exactly that fee, and `fees` is unchanged. | `inv_8_claim_splits_exactly` |
+| INV-9 | A continuing tab keeps its address and every datum field except `claimed` and `fees`, and loses exactly the payout in lovelace and nothing else. | `inv_9_tab_continues_unchanged_but_claimed` |
+| INV-10 | `Claim` only before `expiry`, `Close` only after it. `Close` pays the owner everything except `max(fees, fee_envelope)` when `fees > 0`, and the pool gets at least that, tagged with exactly `fees`. | `inv_10_claim_before_close_after_expiry` |
 | INV-11 | A transaction spends at most one settlement input, and every payout carries the `own_ref` tag, so one output can't satisfy two obligations. | `inv_11_no_double_satisfaction` |
 | INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input. Without it, with two, with a malformed datum, or with out-of-range values, they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` |
-| INV-13 | A voucher is valid only for the `tab_id` and the settlement script it names, with the domain prefix. The same signature fails on another `tab_id`, under another script hash, or without the prefix. | `inv_13_voucher_bound_to_tab_and_validator` |
+| INV-13 | A voucher is valid only for the `tab_id` and the settlement script it names, with the domain prefix. The same signature fails on another `tab_id`, under another script hash, or without the prefix. The test uses a signature made off-chain by the MeshJS builder (a fixed test vector shared with `off-chain/`), so both sides are proven to produce the same bytes. | `inv_13_voucher_bound_to_tab_and_validator` |
 | INV-14 | `Cancel` needs the `relayer` signature and pays the whole order to `buyer`. Without the signature it fails, at any time. | `inv_14_cancel_requires_relayer_and_pays_buyer` |
+| INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | `inv_15_datum_and_redeemer_must_match` |
+| INV-16 | A claim to a payee that is neither a key address nor `pool_address` fails. | `inv_16_claim_payee_must_be_key_or_pool` |
 
 ## Trust assumptions
 
@@ -439,9 +478,10 @@ guarantee:
   guard.
 - **The payee must claim before `expiry`.** Vouchers not claimed by then are
   lost to the payee, and the owner closes the tab.
-- **Small tab fees are waived.** A tab that accrued less than
-  `min_fee_payout` (2 ADA) in fees returns them to the owner at close. Cauce
-  loses at most 2 ADA per tab.
+- **Small tab fees cost the owner an envelope.** A provider tab that accrued
+  less than `fee_envelope` in fees pays the pool a 1.5 ADA envelope at close,
+  topped up from the owner's reserve. The owner loses at most 1.5 ADA per tab
+  to the pool's shareholders.
 - **`tab_id` uniqueness is off-chain.** Opening isn't validated, so two tabs
   can share a `tab_id`, and a voucher for one then pays out on both. The
   open builder takes `tab_id` from an input it spends and creates one tab per
