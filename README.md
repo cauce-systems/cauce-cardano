@@ -16,6 +16,18 @@ cauce-cardano/
 └── README.md
 ```
 
+## Prerequisites
+
+| Tool | Version | Install |
+|---|---|---|
+| [Aiken](https://aiken-lang.org) | v1.1.24 | `curl --proto '=https' --tlsv1.2 -LsSf https://install.aiken-lang.org \| sh`, then `aikup install v1.1.24` |
+| [just](https://just.systems) | 1.x | `brew install just` (or your package manager) |
+| [Yaci DevKit](https://github.com/bloxbean/yaci-devkit) | 0.12.0 | `npm install -g @bloxbean/yaci-devkit@0.12.0` |
+| Node.js | 24 (see D-04 in `docs/tech-decisions.md`) | [nodejs.org](https://nodejs.org) or your version manager |
+| Docker | any recent | Needed by Yaci DevKit |
+
+`just build` and `just test` install each component's npm dependencies on first run, from the committed lockfiles.
+
 ## Quick Start
 
 ```bash
