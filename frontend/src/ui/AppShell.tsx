@@ -14,20 +14,24 @@ export type NavItem = {
 export function AppShell({
   nav,
   current,
+  status,
   footer,
   children,
 }: {
   nav: readonly NavItem[]
   current: string
-  // Bottom of the sidebar: network status, wallet.
+  // Always visible: next to the logo on a phone, at the bottom of the sidebar on desktop.
+  status?: ReactNode
+  // Extra detail under the status, desktop only.
   footer?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex min-h-dvh flex-col wide:flex-row">
       <aside className="flex flex-none flex-col bg-chrome text-chrome-ink wide:sticky wide:top-0 wide:h-dvh wide:w-60">
-        <div className="flex min-h-14 items-center px-5 wide:min-h-16">
+        <div className="flex min-h-14 items-center justify-between gap-3 px-5 wide:min-h-16">
           <Logo size="sm" />
+          {status && <div className="wide:hidden">{status}</div>}
         </div>
         <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-2 wide:flex-1 wide:flex-col wide:overflow-visible wide:pt-2">
           {nav.map((item) => {
@@ -49,7 +53,12 @@ export function AppShell({
             )
           })}
         </nav>
-        {footer && <div className="hidden border-t border-chrome-rule p-4 text-small text-chrome-mid wide:block">{footer}</div>}
+        {(status || footer) && (
+          <div className="hidden gap-1 border-t border-chrome-rule p-4 text-small text-chrome-mid wide:grid">
+            {status}
+            {footer}
+          </div>
+        )}
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">{children}</main>
     </div>

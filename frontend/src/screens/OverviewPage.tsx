@@ -9,7 +9,7 @@ export function OverviewPage() {
           <div>
             <dt className="text-small text-ink-mid">Network</dt>
             <dd data-testid="network" className="mt-1 font-semibold">
-              {chain.network}
+              {chain.label}
             </dd>
           </div>
           <div>

@@ -38,7 +38,10 @@ export function Logo({
     <span className={cn('inline-flex items-center', size === 'sm' ? 'gap-2' : 'gap-2.5', className)}>
       <CauceMark size={size === 'sm' ? 26 : 32} />
       {showName && (
-        <span className={cn('leading-none font-semibold tracking-[-0.02em]', size === 'sm' ? 'text-[1.125rem]' : 'text-[1.375rem]')}>
+        <span
+          aria-hidden="true"
+          className={cn('leading-none font-semibold tracking-[-0.02em]', size === 'sm' ? 'text-[1.125rem]' : 'text-[1.375rem]')}
+        >
           cauce
         </span>
       )}

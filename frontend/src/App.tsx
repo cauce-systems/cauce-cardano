@@ -1,4 +1,4 @@
-import { chain, PROVIDER_LABEL } from "./env";
+import { chain, configError, PROVIDER_LABEL } from "./env";
 import { DesignPage } from "./screens/DesignPage";
 import { OverviewPage } from "./screens/OverviewPage";
 import { PlaceholderPage } from "./screens/PlaceholderPage";
@@ -6,6 +6,7 @@ import {
   AppShell,
   Badge,
   DashboardIcon,
+  Notice,
   PoolIcon,
   ProvidersIcon,
   ToastProvider,
@@ -49,15 +50,18 @@ export function App() {
       <AppShell
         nav={NAV}
         current={route}
-        footer={
-          <div className="grid gap-1">
-            <Badge tone="ok" className="w-fit bg-chrome-active text-chrome-ink">
-              {chain.network}
-            </Badge>
-            <span>Chain data: {PROVIDER_LABEL[chain.provider.kind]}</span>
-          </div>
+        status={
+          <Badge tone={chain.label === "devnet" ? "info" : "ok"} className="w-fit bg-chrome-active text-chrome-ink">
+            {chain.label}
+          </Badge>
         }
+        footer={<span>Chain data: {PROVIDER_LABEL[chain.provider.kind]}</span>}
       >
+        {configError && (
+          <Notice tone="warning" title="Using preprod" className="m-5 mb-0 wide:mx-8">
+            {configError} Fix it in the root .env and restart `just frontend`.
+          </Notice>
+        )}
         <Screen route={route} />
       </AppShell>
     </ToastProvider>

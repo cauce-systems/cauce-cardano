@@ -5,6 +5,7 @@ describe("resolveChainConfig", () => {
   it("defaults to preprod over Koios when nothing is set", () => {
     expect(resolveChainConfig({})).toEqual({
       network: "preprod",
+      label: "preprod",
       provider: { kind: "koios", url: "https://preprod.koios.rest/api/v1" },
     });
   });
@@ -36,5 +37,17 @@ describe("resolveChainConfig", () => {
     expect(() => resolveChainConfig({ CARDANO_NETWORK: "testnet" })).toThrow(
       /CARDANO_NETWORK/,
     );
+  });
+});
+
+describe("chain label", () => {
+  it("says devnet when a local devnet answers", () => {
+    expect(
+      resolveChainConfig({ CARDANO_NETWORK: "preprod", INDEXER_URL: "http://localhost:8080/api/v1/" }).label,
+    ).toBe("devnet");
+  });
+
+  it("is the network otherwise", () => {
+    expect(resolveChainConfig({ CARDANO_NETWORK: "preview" }).label).toBe("preview");
   });
 });

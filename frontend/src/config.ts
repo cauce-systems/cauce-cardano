@@ -7,6 +7,9 @@
 
 export type Network = "preprod" | "preview" | "mainnet";
 
+// What the dashboard is actually reading: a public network, or a local devnet.
+export type ChainLabel = Network | "devnet";
+
 export type Provider =
   | { kind: "devnet"; url: string }
   | { kind: "blockfrost"; url: string; projectId: string }
@@ -15,6 +18,8 @@ export type Provider =
 export interface ChainConfig {
   network: Network;
   provider: Provider;
+  // "devnet" when a local devnet answers, whatever CARDANO_NETWORK says.
+  label: ChainLabel;
 }
 
 export interface RawEnv {
@@ -47,15 +52,18 @@ export function resolveChainConfig(env: RawEnv): ChainConfig {
   const network = raw as Network;
 
   const indexer = (env.INDEXER_URL ?? "").trim();
-  if (indexer) return { network, provider: { kind: "devnet", url: indexer } };
+  if (indexer) {
+    return { network, label: "devnet", provider: { kind: "devnet", url: indexer } };
+  }
 
   const projectId = (env.VITE_BLOCKFROST_PROJECT_ID ?? "").trim();
   if (projectId) {
     return {
       network,
+      label: network,
       provider: { kind: "blockfrost", url: BLOCKFROST[network], projectId },
     };
   }
 
-  return { network, provider: { kind: "koios", url: KOIOS[network] } };
+  return { network, label: network, provider: { kind: "koios", url: KOIOS[network] } };
 }
