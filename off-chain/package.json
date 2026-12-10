@@ -1,8 +1,11 @@
 {
   "name": "cauce-cardano-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard bindings for cauce-cardano — importable as a library",
+  "description": "Off-chain bindings for the cauce-cardano validators, importable as a library",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -35,7 +38,7 @@
     "dotenv": "^16.4.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.19.5",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
     "vitest": "^2.0.0"

@@ -20,7 +20,7 @@ See `AGENTS.md`.
 
 | ID | Decision | Choice | Status |
 |---|---|---|---|
-| D-04 | Language and tests | TypeScript on Node 22 everywhere off-chain. vitest, which `off-chain/` already uses | Proposed |
+| D-04 | Language and tests | TypeScript on Node 24 everywhere off-chain. vitest, which `off-chain/` already uses | Decided |
 | D-05 | Cardano provider | Blockfrost on preprod, as the external provider the rules require. Yaci DevKit locally through the `.env` seam | Proposed |
 | D-06 | Service state | Derived from the chain where possible. The gateway's latest voucher per tab goes in a local SQLite file | Proposed |
 | D-07 | Secrets | One gitignored `.env` per component that needs keys (`off-chain/.env` already exists), each with a committed `.env.example` | Proposed |
