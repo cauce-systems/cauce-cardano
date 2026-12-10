@@ -29,5 +29,16 @@ test: _install
 dev: _install
     npm run start
 
+# Launch our Settings instance (fees and caps, spec/settlement.md › Settings)
+# with the launch values, on the chain the ../.env seam names, and print its
+# settings_policy. Needs MNEMONIC (the Settings administrator); on a devnet
+# an empty wallet is funded from the faucet. Not part of build or test.
+deploy-settings: _install
+    @npm run --silent deploy-settings
+
+# Read a Settings instance back from the chain and print its values.
+check-settings policy: _install
+    @npm run --silent check-settings -- {{policy}}
+
 clean:
     @rm -rf node_modules dist

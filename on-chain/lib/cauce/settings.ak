@@ -3,6 +3,7 @@
 //// and › Validator rules (`fee`). The pool reads `outside_cap` the same way
 //// (spec/pool.md, INV-P14).
 
+use aiken/cbor
 use aiken/collection/list
 use cardano/address.{Address, Script, VerificationKey}
 use cardano/assets.{PolicyId}
@@ -265,4 +266,14 @@ test fee_rounds_up() {
 
 test fee_of_zero_is_zero() {
   fee(0, 100) == 0 && fee(5_000_000, 0) == 0
+}
+
+// The off-chain deploy (off-chain/src/settings.ts) writes these exact bytes;
+// off-chain/src/settings.test.ts pins the same vectors.
+test launch_settings_cbor_matches_off_chain() {
+  let current: Data = fixtures.launch_settings()
+  and {
+    cbor.serialise(current) == #"d8799f186418641a02faf0801a3b9aca00ff",
+    cbor.serialise(fixtures.settings_datum(current)) == #"d8799fd8799f186418641a02faf0801a3b9aca00ffd87a80d87a80ff",
+  }
 }
