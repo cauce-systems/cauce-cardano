@@ -37,7 +37,7 @@ test:
 dev:
     node scripts/set-env.mjs
     @echo "Starting Yaci DevKit devnet (Ctrl-C to stop) ..."
-    yaci-devkit up --enable-yaci-store
+    @if [ -z "${NODEMODE:-}" ] && [ "$(uname -sm)" = "Darwin arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then echo "• Apple Silicon without Rosetta: using NODEMODE=yano-only."; export NODEMODE=yano-only; fi; yaci-devkit up --enable-yaci-store
 
 # A devnet leaves nothing to build. `clean` stops a devnet if one is still
 # running and clears the connection details it published to ../.env. The npm
