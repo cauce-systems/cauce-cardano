@@ -11,6 +11,7 @@ cauce-cardano/
 ├── on-chain/                   # Aiken
 ├── off-chain/                  # MeshJS (TypeScript)
 ├── devnet/                     # Yaci DevKit (TypeScript)
+├── frontend/                   # Dashboard (Vite + React)
 ├── blueprint/                  # CIP-57 Plutus blueprint (drop or build plutus.json here)
 ├── spec/                       # Protocol specification (plain Markdown)
 └── README.md
@@ -67,6 +68,16 @@ The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test
 ```bash
 just test-integration
 ```
+
+## Frontend: dashboard
+
+The `frontend/` directory is the Cauce dashboard (Vite + React). Start it with one command:
+
+```bash
+just frontend   # http://localhost:5173
+```
+
+It reads `CARDANO_NETWORK` and `INDEXER_URL` from the shared `.env`. With a local devnet running it uses that; otherwise it reads the chain through Koios, which needs no key. To use Blockfrost instead, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_BLOCKFROST_PROJECT_ID`. `.env.local` is gitignored.
 
 ## Network
 
