@@ -21,5 +21,10 @@ against: if the code and the spec disagree, one of them is wrong.
 
 ## Documents
 
-- [`giftcard.md`](giftcard.md): the gift-card example protocol shipped with the
-  generated project. Replace it with your own protocol's spec.
+- [`settlement.md`](settlement.md): the settlement contract. Conditional
+  payments for purchases the relayer pays outside Cardano, and prepaid tabs
+  paid out on signed vouchers.
+- [`pool.md`](pool.md): the liquidity pool that fronts the relayer, and its
+  share token.
+- [`giftcard.md`](giftcard.md): the gift-card example shipped with the
+  scaffold. It goes away when our validators replace it (S-04, #3).
