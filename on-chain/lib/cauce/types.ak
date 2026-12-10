@@ -98,10 +98,15 @@ pub type Payout {
 pub type Voucher {
   /// The settlement script hash (domain separator).
   script: ScriptHash,
+  /// The tab's payee.
+  payee: Address,
   tab_id: OutputReference,
   /// Cumulative amount, in lovelace.
   amount: Int,
 }
+
+/// Hard ceiling on each fee in Settings, in basis points (3%).
+pub const max_fee_bps: Int = 300
 
 /// Domain prefix of every voucher message.
 pub const voucher_prefix: ByteArray = "cauce/voucher/v1"
@@ -132,6 +137,9 @@ pub type PoolDatum {
 
 /// Cauce's accrued fees are paid to the treasury only once they reach this.
 pub const min_treasury_payout: Int = 10_000_000
+
+/// The pool UTxO's own minimum lovelace, never owed to Cauce.
+pub const pool_min_ada: Int = 2_000_000
 
 pub type PoolRedeemer {
   Deposit

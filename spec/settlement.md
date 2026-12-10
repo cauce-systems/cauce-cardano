@@ -84,19 +84,29 @@ caps are set at launch and listed in the README with the deployment.
 **How a validator reads Settings.** Settings is a **reference input**, never
 spent. The validator looks for the reference inputs whose value holds a
 `(settings_policy, "settings")` token. It fails unless there is exactly one,
-holding exactly one such token, with an inline datum that decodes as
-`SettingsDatum` whose `current` decodes as `CauceSettings`. It also fails
-unless `0 <= pool_fee_bps`, `0 <= cauce_fee_bps`,
-`pool_fee_bps + cauce_fee_bps <= 10_000`, and both caps are `>= 0`. The
-Settings contract itself accepts any `Data`, so these checks live in our
-validators.
+holding exactly one such token, **at an address whose payment credential is
+the script `settings_policy`** (so a token that somehow left the Settings
+contract can't publish fees without the apply delay), with an inline datum
+that decodes as `SettingsDatum` whose `current` decodes as `CauceSettings`.
+It also fails unless `0 <= pool_fee_bps <= max_fee_bps`,
+`0 <= cauce_fee_bps <= max_fee_bps`, and both caps are `>= 0`, with the
+hard-coded ceiling `max_fee_bps = 300` (3%). Raising a fee above 3% needs a
+new version of the contracts, not a Settings update. The Settings contract
+itself accepts any `Data`, so these checks live in our validators.
+
+`current` stays in force until an apply transaction moves `next` into it;
+our validators never read `next` (to be confirmed against the library in
+#12).
 
 Only `Release` and `Claim` read Settings. `Refund`, `Cancel` and `Close` don't,
 so a broken or missing Settings UTxO can never trap a buyer's or owner's money.
 
 A change to Settings goes through Settings' propose → delay → apply flow. A
 change applies to every order or claim validated after it, including orders
-locked before it (see [Out of scope](#out-of-scope)).
+locked before it (see [Out of scope](#out-of-scope)). A raised fee or a lower
+`max_order_price` can make an order the relayer already paid unreleasable, so
+the relayer doesn't pay an order whose release window would cross a pending
+`next_apply`.
 
 ## Datum
 
@@ -190,6 +200,7 @@ A voucher is a 64-byte ed25519 signature by `agent_vkey` over:
 ```aiken
 type Voucher {
   script: ScriptHash,      // the settlement script hash: own input's payment credential
+  payee: Address,          // the tab's payee
   tab_id: OutputReference, // Constr 0 [tx_id: ByteArray, output_index: Int]
   amount: Int,             // cumulative amount, in lovelace
 }
@@ -199,7 +210,8 @@ type Voucher {
 The prefix and `script` are a **domain separator**. The prefix keeps a
 voucher from being any other message the agent's key might sign. `script`
 keeps it from being valid on another deployment of this contract (another
-relayer or pool gives another hash). `tab_id` keeps it to one tab.
+relayer or pool gives another hash). `tab_id` keeps it to one tab, and
+`payee` keeps it to one recipient even if two tabs ever share a `tab_id`.
 
 `cbor.serialise` is Aiken's, the same bytes as the `serialiseData` builtin
 (constructor `Constr 0` uses tag 121, and non-empty field lists are
@@ -233,8 +245,9 @@ Shared notation:
   A transaction whose range has already expired builds fine and is rejected
   by the ledger at submit (#9), so builders must check the clock.
 
-**Rule S0 (every redeemer).** The transaction spends exactly **one** input at
-the `settlement` script address (`own`). This rules out double satisfaction
+**Rule S0 (every redeemer).** The transaction spends exactly **one** input
+whose payment credential is the `settlement` script, whatever its stake
+credential (`own`). This rules out double satisfaction
 between two settlement UTxOs, at the cost of one order or one tab per
 transaction.
 
@@ -283,10 +296,11 @@ No time check: after the deadline `Refund` gives the same result. Like
 3. `payee` is a key address, or is `pool_address`. Any other payee fails, so
    a tab opened with a payee that could never spend its payouts (a script)
    can't be claimed and goes back to the owner at close.
-4. `amount > claimed`. Let `delta = amount - claimed` and
+4. `claimed >= 0`, `fees >= 0` and `amount > claimed`. Let
+   `delta = amount - claimed` and
    `cauce_fee = fee(delta, cauce_fee_bps)`.
 5. `signature` verifies under `agent_vkey` over the voucher message for
-   `Voucher { script: own script hash, tab_id, amount }`.
+   `Voucher { script: own script hash, payee, tab_id, amount }`.
 6. **Payee is the pool** (`payee == pool_address`): there is an output to
    `pool_address`, tagged with exactly `tag(o, cauce_fee)`, with at least
    `delta`. Let `out = delta` and `accrued = 0`.
@@ -323,8 +337,9 @@ payee, who is the only one paid.
 ### `Close` (Tab)
 
 1. After `expiry`.
-2. If `fees == 0`, there is an output to `owner`, `tag(o, 0)`, with at least
-   the whole value of `own`.
+2. If `fees <= 0`, there is an output to `owner`, `tag(o, 0)`, with at least
+   the whole value of `own`. (A tab opened with negative `fees` is malformed;
+   it can't be claimed, and this rule still returns it to the owner.)
 3. If `fees > 0`, with `envelope = max(fees, fee_envelope)`:
    - there is an output to `pool_address`, tagged with exactly
      `tag(o, fees)`, with at least `envelope`;
@@ -441,11 +456,12 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-9 | A continuing tab keeps its address and every datum field except `claimed` and `fees`, and loses exactly the payout in lovelace and nothing else. | `inv_9_tab_continues_unchanged_but_claimed` |
 | INV-10 | `Claim` only before `expiry`, `Close` only after it. `Close` pays the owner everything except `max(fees, fee_envelope)` when `fees > 0`, and the pool gets at least that, tagged with exactly `fees`. | `inv_10_claim_before_close_after_expiry` |
 | INV-11 | A transaction spends at most one settlement input, and every payout carries the `own_ref` tag, so one output can't satisfy two obligations. | `inv_11_no_double_satisfaction` |
-| INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input. Without it, with two, with a malformed datum, or with out-of-range values, they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` |
-| INV-13 | A voucher is valid only for the `tab_id` and the settlement script it names, with the domain prefix. The same signature fails on another `tab_id`, under another script hash, or without the prefix. The test uses a signature made off-chain by the MeshJS builder (a fixed test vector shared with `off-chain/`), so both sides are proven to produce the same bytes. | `inv_13_voucher_bound_to_tab_and_validator` |
+| INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input, at the Settings script address. Without it, with two, at another address, with a malformed datum, or with a fee above `max_fee_bps` (3%), they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` |
+| INV-13 | A voucher is valid only for the settlement script, `tab_id` and `payee` it names, with the domain prefix. The same signature fails on another `tab_id`, another payee, under another script hash, or without the prefix. The test uses a signature made off-chain by the MeshJS builder (a fixed test vector shared with `off-chain/`), so both sides are proven to produce the same bytes. | `inv_13_voucher_bound_to_tab_and_validator` |
 | INV-14 | `Cancel` needs the `relayer` signature and pays the whole order to `buyer`. Without the signature it fails, at any time. | `inv_14_cancel_requires_relayer_and_pays_buyer` |
 | INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | `inv_15_datum_and_redeemer_must_match` |
 | INV-16 | A claim to a payee that is neither a key address nor `pool_address` fails. | `inv_16_claim_payee_must_be_key_or_pool` |
+| INV-17 | A tab with negative `claimed` or `fees` can't be claimed, and `Close` returns all of it to the owner. | `inv_17_negative_tab_fields_go_to_owner` |
 
 ## Trust assumptions
 
@@ -490,6 +506,15 @@ guarantee:
 - **`agent_vkey` is a hot key.** Whoever holds it can sign vouchers up to the
   tab's balance. The tab's balance bounds the loss, and the mandate wallet's
   caps (A-06) bound the balance.
+- **Tabs must hold only ADA.** Other assets travel with the tab and raise its
+  minimum UTxO above `tab_reserve`, so claims could fail at the ledger after
+  the payee has served. The payee refuses tabs whose value isn't lovelace
+  only, and checks `claimed == fees == 0` on a new tab.
+- **The Settings administrator is trusted.** Whoever controls our Settings
+  instance can change fees (up to 3% each) and caps after the apply delay.
+  A cap lowered after the relayer paid an order makes that order
+  unreleasable, and the pool loses its price; the relayer's rule about
+  pending changes guards against it.
 
 ## Out of scope
 
