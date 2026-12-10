@@ -162,7 +162,7 @@ flowchart TB
 | Risk | Who bears it | What limits it |
 |---|---|---|
 | The relayer reports a Base payment it never made | Agent (paid for nothing) | Public Base tx hash, `max_order_price` |
-| The relayer's key is stolen | Investors | One transaction moves at most `outside_cap`; the dashboard alerts on unusual rebalances. Over many transactions the pool can be drained (accepted for the MVP) |
+| The relayer's key is stolen | Investors | One transaction moves at most `outside_cap` minus what is already outside; the dashboard alerts on unusual rebalances. Over many transactions the pool can be drained (accepted for the MVP) |
 | Fees are raised in Settings | Agents | A hard ceiling of 3% each, and an apply delay |
 | The relayer pays but releases after the deadline | Pool | The relayer skips orders near their deadline |
 | The relayer misreports the outside balance | Pool | `outside_cap`, and the balance can only grow by money that left the pool |

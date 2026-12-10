@@ -94,9 +94,14 @@ hard-coded ceiling `max_fee_bps = 300` (3%). Raising a fee above 3% needs a
 new version of the contracts, not a Settings update. The Settings contract
 itself accepts any `Data`, so these checks live in our validators.
 
-`current` stays in force until an apply transaction moves `next` into it;
-our validators never read `next` (to be confirmed against the library in
-#12).
+`current` stays in force until an `Apply` transaction moves `next` into it;
+our validators never read `next`. Checked against the library source
+(`lib/contracts_library/settings/reference.ak` and `mint.ak`): mint and spend
+are one multivalidator, the mint sends the NFT to `Script(own_policy)`, so
+the Settings UTxO's payment credential is `settings_policy`; the library
+also has a `Close` that burns the NFT, after which no Settings exists and
+`Release` and `Claim` stop (refunds, cancels and closes keep working). #12
+pins this against the v0.2.0 tag.
 
 Only `Release` and `Claim` read Settings. `Refund`, `Cancel` and `Close` don't,
 so a broken or missing Settings UTxO can never trap a buyer's or owner's money.
@@ -337,10 +342,12 @@ payee, who is the only one paid.
 ### `Close` (Tab)
 
 1. After `expiry`.
-2. If `fees <= 0`, there is an output to `owner`, `tag(o, 0)`, with at least
-   the whole value of `own`. (A tab opened with negative `fees` is malformed;
-   it can't be claimed, and this rule still returns it to the owner.)
-3. If `fees > 0`, with `envelope = max(fees, fee_envelope)`:
+2. If `fees <= 0` or `fees > v_in - tab_reserve`, there is an output to
+   `owner`, `tag(o, 0)`, with at least the whole value of `own`. Such a tab
+   was opened malformed (honest claims always leave
+   `v_in >= tab_reserve + fees`); it can't be claimed, and this rule returns
+   it to the owner instead of locking it.
+3. Otherwise, with `envelope = max(fees, fee_envelope)`:
    - there is an output to `pool_address`, tagged with exactly
      `tag(o, fees)`, with at least `envelope`;
    - there is an output to `owner`, `tag(o, 0)`, with at least the whole
@@ -461,7 +468,7 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-14 | `Cancel` needs the `relayer` signature and pays the whole order to `buyer`. Without the signature it fails, at any time. | `inv_14_cancel_requires_relayer_and_pays_buyer` |
 | INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | `inv_15_datum_and_redeemer_must_match` |
 | INV-16 | A claim to a payee that is neither a key address nor `pool_address` fails. | `inv_16_claim_payee_must_be_key_or_pool` |
-| INV-17 | A tab with negative `claimed` or `fees` can't be claimed, and `Close` returns all of it to the owner. | `inv_17_negative_tab_fields_go_to_owner` |
+| INV-17 | A tab with negative `claimed` or `fees`, or with `fees` above what it holds beyond `tab_reserve`, can't be claimed, and `Close` returns all of it to the owner. | `inv_17_negative_tab_fields_go_to_owner` |
 
 ## Trust assumptions
 

@@ -151,7 +151,7 @@ For a transaction that spends the pool UTxO:
 |---|---|---|
 | Deposit `d = B_out - B_in > 0` | mints `m` shares | `m = floor(d * S / V)`, `m > 0`, `V > 0`, `S' = S + m`, `O' = O`, `C' = F` |
 | Redeem `m > 0` shares | burns `m`, pays `p = B_in - B_out` | `p <= floor(m * V / S)`, `S' = S - m > 0`, `O' = O`, `C' = F` |
-| Rebalance | `w = B_in - B_out` leaves (or `-w` enters) | `S' = S`, `0 <= O' <= outside_cap`, `C' = F`; if `w > 0`, `O' = O + w`; if `w <= 0`, `O' <= O` |
+| Rebalance | `w = B_in - B_out` leaves (or `-w` enters) | `S' = S`, `0 <= O' <= outside_cap`, `C' = F`; if `w > 0`, `O' = O + w` and no payouts collected; if `w <= 0`, `O' <= O` |
 | PayTreasury | `t = B_in - B_out` to the treasury | `t = F >= min_treasury_payout`, `C' = 0`, `S' = S`, `O' = O` |
 
 **Cauce's money stays on Cardano.** In every operation
@@ -247,7 +247,7 @@ Then, per redeemer, using the [share math](#share-math):
 |---|---|
 | `Deposit` | No payout inputs. `V > 0`. `d > 0`. Exactly `m = floor(d * S / V) > 0` `"share"` minted. `S' = S + m`, `O' = O`, `C' = F`. |
 | `Redeem` | No payout inputs. Exactly `-m` `"share"` minted, `m > 0`. `S' = S - m > 0`. `p <= floor(m * V / S)`. `O' = O`, `C' = F`. |
-| `Rebalance { outside }` | `relayer` signed the transaction. Settings read only if `outside > O`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`. With `w = B_in - B_out`: if `w > 0`, `outside = O + w`; if `w <= 0`, `outside <= O`. `S' = S`, `C' = F`. |
+| `Rebalance { outside }` | `relayer` signed the transaction. Settings read only if `outside > O`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`. With `w = B_in - B_out`: if `w > 0`, `outside = O + w` and there are no payout inputs; if `w <= 0`, `outside <= O`. `S' = S`, `C' = F`. |
 | `PayTreasury` | No payout inputs. Nothing minted under `share_policy`. `t = B_in - B_out = C >= min_treasury_payout`. An output to `treasury` with at least `t` lovelace. `C' = 0`, `S' = S`, `O' = O`. |
 
 `S' > 0` on Redeem keeps at least one share outstanding, so `V / S` stays
@@ -289,16 +289,25 @@ defined. The launcher keeps its seed shares for this.
 | Signers | The relayer. |
 | Outputs | Continuing pool UTxO with the new `outside`. When sending money out, `w` lovelace to the relayer. |
 
-Used for four things, often together: sending money out to fund Base
-(`w > 0`, `outside` rises by at most `w`), bringing it back (`w < 0`,
-`outside` falls), reporting what the relayer spent on orders (`outside`
-falls), and collecting payouts (`B_in` grows, and so does `F`). The relayer
-collects each released order in the same `Rebalance` that reports its price
-as spent.
+Two kinds, never mixed in one transaction:
 
-The validator doesn't check where the `w` lovelace goes when money leaves:
-the relayer is trusted with it (see [Trust assumptions](#trust-assumptions)),
-and `outside` can only rise by `w`.
+- **Inbound** (`w <= 0`): bring money back from Base (`outside` falls),
+  report what the relayer spent on orders or lost (`outside` falls), and
+  collect payouts (`B_in` grows, and so does `F`). The relayer collects each
+  released order in the same `Rebalance` that reports its price as spent, so
+  `V` never counts that order twice.
+- **Outbound** (`w > 0`): send money out to fund Base. `outside` rises by
+  exactly `w`, and no payouts are collected. Otherwise a collected order's
+  price would sit in both `B` and `O` until the next inbound rebalance.
+
+A funding cycle is therefore inbound first, then outbound: two writes to the
+pool UTxO. The validator doesn't check where the `w` lovelace goes when money
+leaves: the relayer is trusted with it (see
+[Trust assumptions](#trust-assumptions)), and `outside` records all of it.
+
+Tokens that arrive on payouts can't stay in the pool UTxO (rule 3). They
+leave in the relayer's change in the inbound rebalance, and the relayer's own
+inputs pay that change output's min-ADA, so `w` isn't pushed above 0.
 
 ### PayTreasury
 
@@ -319,7 +328,7 @@ Anyone can submit it: the money can only go to the treasury.
 | INV-P4 | A redemption pays at most `floor(m * V / S)`, only from the Cardano balance. | `inv_p4_redeem_pays_at_most_fair_value` |
 | INV-P5 | Deposits and redemptions never lower the value per share `V / S`. | `inv_p5_rounding_favors_pool` |
 | INV-P6 | A `Rebalance` that collects a released order and reports its price raises `V` by the pool fee without minting, so fees raise the value per share. | `inv_p6_fees_raise_share_value` |
-| INV-P7 | `0 <= outside <= outside_cap`. A Rebalance that sends money out raises `outside` by exactly that amount and can't write it down in the same transaction; one that sends nothing out can only lower it. | `inv_p7_outside_balance_capped` |
+| INV-P7 | `0 <= outside <= outside_cap`. A Rebalance that sends money out raises `outside` by exactly that amount and can neither write it down nor collect payouts in the same transaction; one that sends nothing out can only lower it. | `inv_p7_outside_balance_capped` |
 | INV-P8 | Only the relayer can Rebalance. | `inv_p8_rebalance_requires_relayer` |
 | INV-P9 | A payout at the pool address (any stake credential) can be spent only together with the pool UTxO under `Rebalance`. With `Deposit`, `Redeem` or `PayTreasury`, or without the pool UTxO, it fails. | `inv_p9_payouts_only_through_rebalance` |
 | INV-P10 | No deposit is accepted when `V <= 0`, and a redemption can't burn the last share. | `inv_p10_no_division_by_zero` |
@@ -353,6 +362,9 @@ than the fair share, never pays more than the fair value, and never lowers
   rotation. Without the key, payouts at the pool address and the outside
   balance can never be collected or reported, and redemptions are limited to
   what is in the pool UTxO.
+- **The pool's own min-ADA can't be redeemed.** `pool_min_ada` (2 ADA)
+  counts in `V` but must stay in the pool UTxO, so the last holders can't
+  take out that last 2 ADA's worth. It comes from the launcher's seed.
 - **Value lags reality.** Between the relayer paying an order on Base and
   the `Rebalance` that collects its release and reports its price, `V`
   doesn't yet include the order's pool fee (and briefly counts the spent
