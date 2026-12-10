@@ -6,3 +6,9 @@ export const chain = resolveChainConfig({
   ...__ROOT_ENV__,
   VITE_BLOCKFROST_PROJECT_ID: import.meta.env.VITE_BLOCKFROST_PROJECT_ID,
 });
+
+export const PROVIDER_LABEL = {
+  devnet: "Local devnet",
+  blockfrost: "Blockfrost",
+  koios: "Koios",
+} as const;
