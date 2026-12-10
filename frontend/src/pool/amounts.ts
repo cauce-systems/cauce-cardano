@@ -14,7 +14,12 @@ function parseUnits(
   decimals: number,
   messages: { invalid: string; zero: string },
 ): Parsed {
-  const clean = text.trim().replace(/,/g, "");
+  const trimmed = text.trim();
+  // A comma is only a thousands separator in groups of three ("1,000.5").
+  // Anything else ("2,5") is a decimal comma: refuse it rather than read 25.
+  if (trimmed.includes(",") && !/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(trimmed))
+    return { ok: false, error: "Use a dot for decimals, like 2.5" };
+  const clean = trimmed.replace(/,/g, "");
   const match = /^(\d*)(?:\.(\d*))?$/.exec(clean);
   if (!match || (!match[1] && !match[2])) return { ok: false, error: messages.invalid };
   const [, whole = "", fraction = ""] = match;

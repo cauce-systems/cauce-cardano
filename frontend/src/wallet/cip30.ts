@@ -117,6 +117,9 @@ export function bech32Encode(hrp: string, bytes: Uint8Array): string {
 export function displayAddress(hex: string): string {
   if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2) return hex;
   const bytes = Uint8Array.from(hex.match(/../g)!.map((b) => parseInt(b, 16)));
+  // Header types 0-7 are Shelley base/pointer/enterprise addresses. Byron
+  // (8) and anything else isn't bech32 here: show the hex.
+  if (bytes.length === 0 || bytes[0] >> 4 > 7) return hex;
   return bech32Encode((bytes[0] & 0x0f) === 1 ? "addr" : "addr_test", bytes);
 }
 

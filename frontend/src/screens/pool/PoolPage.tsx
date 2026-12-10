@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   formatAda,
   formatShares,
@@ -32,24 +32,34 @@ import { WalletControl, WalletPicker } from "../../wallet/WalletControl";
 import { useWallet } from "../../wallet/WalletProvider";
 import { DepositModal } from "./DepositModal";
 import { RedeemFlow } from "./RedeemFlow";
+import { pendingStore, usePending, type Pending } from "./pendingStore";
 import { usePool } from "./usePool";
-
-type Pending = { kind: "deposit" | "redeem"; txHash: string; summary: string };
 
 export function PoolPage({ adapter = poolAdapter }: { adapter?: PoolAdapter }) {
   const { state: wallet, network } = useWallet();
   const api = wallet.status === "connected" && wallet.networkOk ? wallet.api : undefined;
-  const { pool, shares, error, refresh } = usePool(adapter, api);
+  const address = api && wallet.status === "connected" ? wallet.address : undefined;
+  const { pool, shares, error, refresh } = usePool(adapter, api, address);
   const toast = useToast();
   const [modal, setModal] = useState<"deposit" | "redeem" | "connect">();
-  const [pending, setPending] = useState<Pending>();
-  const [lost, setLost] = useState<Pending>();
+  const pending = usePending(address);
+  const [lost, setLost] = useState<Pending & { address: string }>();
+
+  // When this wallet's pending transaction settles, read the numbers again.
+  // Here, not only in track(): the page may have been left and remounted.
+  const wasPending = useRef(pending?.txHash);
+  useEffect(() => {
+    if (wasPending.current && !pending) refresh();
+    wasPending.current = pending?.txHash;
+  }, [pending, refresh]);
 
   // building → submitted (toast + pending notice) → confirmed (numbers update).
   const track = (kind: Pending["kind"], tx: Submitted, summary: string) => {
+    if (!address) return;
+    const owner = address;
     const p = { kind, txHash: tx.txHash, summary };
     const url = adapter.explorerUrl(tx.txHash);
-    setPending(p);
+    pendingStore.set(owner, p);
     setLost(undefined);
     toast.show({
       title: `${kind === "deposit" ? "Deposit" : "Redemption"} submitted · ${summary}`,
@@ -58,15 +68,13 @@ export function PoolPage({ adapter = poolAdapter }: { adapter?: PoolAdapter }) {
       action: url ? { label: "View", onClick: () => window.open(url, "_blank", "noopener") } : undefined,
     });
     adapter.awaitConfirmation(tx.txHash).then(
-      async () => {
-        await refresh();
-        setPending(undefined);
+      () => {
+        pendingStore.clear(owner, p.txHash);
         toast.show({ title: `${kind === "deposit" ? "Deposit" : "Redemption"} confirmed · ${summary}`, tone: "success" });
       },
-      async () => {
-        await refresh();
-        setPending(undefined);
-        setLost(p);
+      () => {
+        pendingStore.clear(owner, p.txHash);
+        setLost({ ...p, address: owner });
       },
     );
   };
@@ -132,7 +140,7 @@ export function PoolPage({ adapter = poolAdapter }: { adapter?: PoolAdapter }) {
             pool={pool}
             shares={shares}
             pending={pending}
-            lost={lost}
+            lost={lost?.address === address ? lost : undefined}
             onDeposit={() => setModal("deposit")}
             onRedeem={() => setModal("redeem")}
           />

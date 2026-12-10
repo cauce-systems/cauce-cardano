@@ -54,6 +54,8 @@ export function RedeemFlow({
     e.preventDefault();
     if (!parsed.ok) return setFieldError(parsed.error);
     if (parsed.value > held) return setFieldError(`You hold ${formatShares(held, 6)}. Enter at most that`);
+    if (parsed.value >= pool.shares)
+      return setFieldError(`The last share in the pool can't be redeemed. Enter at most ${formatShares(max, 6)}`);
     if (parsed.value > max)
       return setFieldError(
         `Only ${formatAda(pool.cardanoLovelace)} is on Cardano now. Enter at most ${formatShares(max, 6)}`,

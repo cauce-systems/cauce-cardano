@@ -3,7 +3,9 @@ import type { Cip30Api } from "../../wallet/cip30";
 import type { PoolAdapter, PoolState } from "../../pool";
 
 // The pool's state and this wallet's shares, read through the adapter.
-export function usePool(adapter: PoolAdapter, wallet: Cip30Api | undefined) {
+// `address` is a dependency too: switching account inside the wallet keeps
+// the same API object but changes whose shares to read.
+export function usePool(adapter: PoolAdapter, wallet: Cip30Api | undefined, address: string | undefined) {
   const [pool, setPool] = useState<PoolState>();
   const [shares, setShares] = useState<bigint>();
   const [error, setError] = useState<string>();
@@ -21,7 +23,8 @@ export function usePool(adapter: PoolAdapter, wallet: Cip30Api | undefined) {
       if (id !== latest.current) return;
       setError("The pool couldn't be read. Check your connection and try again.");
     }
-  }, [adapter, wallet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- address re-runs the read
+  }, [adapter, wallet, address]);
 
   useEffect(() => {
     refresh();

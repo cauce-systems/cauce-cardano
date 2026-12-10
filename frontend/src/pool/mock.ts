@@ -49,8 +49,9 @@ export function createMockPool({
   // flight (or one someone else won) is rejected as contention.
   const build = () => new Promise((resolve) => setTimeout(resolve, buildMs));
 
-  async function claimPool() {
-    await build();
+  // Synchronous, right before settle(): no await between the rule checks,
+  // the amounts and the pool claim, so they all see the same pool state.
+  function claimPool() {
     if (busyLeft > 0) {
       busyLeft--;
       throw new PoolBusyError();
@@ -81,12 +82,13 @@ export function createMockPool({
     },
 
     async deposit(lovelace, wallet) {
+      const who = await owner(wallet);
+      await build();
       if (lovelace <= 0n) throw new PoolRuleError("Enter more than 0 ADA.");
       if (poolValue(pool) <= 0n) throw new PoolRuleError("The pool has no value left, so it can't take deposits.");
       const minted = sharesForDeposit(pool, lovelace);
       if (minted <= 0n) throw new PoolRuleError("This deposit is too small to mint a share. Deposit more.");
-      const who = await owner(wallet);
-      await claimPool();
+      claimPool();
       return settle(() => {
         pool = { ...pool, cardanoLovelace: pool.cardanoLovelace + lovelace, shares: pool.shares + minted };
         holdings.set(who, (holdings.get(who) ?? 0n) + minted);
@@ -94,8 +96,9 @@ export function createMockPool({
     },
 
     async redeem(shares, wallet) {
-      if (shares <= 0n) throw new PoolRuleError("Enter more than 0 shares.");
       const who = await owner(wallet);
+      await build();
+      if (shares <= 0n) throw new PoolRuleError("Enter more than 0 shares.");
       const held = holdings.get(who) ?? 0n;
       if (shares > held) throw new PoolRuleError("You don't hold that many shares.");
       if (shares >= pool.shares) throw new PoolRuleError("The last share in the pool can't be redeemed.");
@@ -104,7 +107,7 @@ export function createMockPool({
         throw new PoolRuleError(
           `Only ${formatAda(pool.cardanoLovelace)} is on Cardano right now. Redeem fewer shares, or wait for the relayer to bring money back.`,
         );
-      await claimPool();
+      claimPool();
       return settle(() => {
         pool = { ...pool, cardanoLovelace: pool.cardanoLovelace - paid, shares: pool.shares - shares };
         holdings.set(who, (holdings.get(who) ?? 0n) - shares);

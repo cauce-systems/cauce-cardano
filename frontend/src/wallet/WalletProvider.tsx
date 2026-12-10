@@ -138,7 +138,8 @@ export function WalletProvider({
       setState((s) => (s.status === "connected" && s.api === state.api ? next : s));
     } catch {
       // The wallet locked or revoked access: treat it as disconnected.
-      setState({ status: "disconnected", error: `${state.wallet.name} stopped answering. Connect it again.` });
+      const error = `${state.wallet.name} stopped answering. Connect it again.`;
+      setState((s) => (s.status === "connected" && s.api === state.api ? { status: "disconnected", error } : s));
     }
   }, [state, read]);
 

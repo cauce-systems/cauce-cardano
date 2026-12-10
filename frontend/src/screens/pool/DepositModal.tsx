@@ -98,7 +98,7 @@ export function DepositModal({
           label="Amount"
           htmlFor="deposit-amount"
           error={fieldError}
-          hint={parsed.ok && estimate > 0n ? `You get about ${formatShares(estimate)}.` : "Your wallet asks you to sign."}
+          hint={parsed.ok && estimate > 0n ? `You get about ${formatShares(estimate, estimate < 10_000n ? 6 : 2)}.` : "Your wallet asks you to sign."}
         >
           <AmountInput
             id="deposit-amount"

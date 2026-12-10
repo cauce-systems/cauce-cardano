@@ -14,6 +14,10 @@ describe("parseAda: ADA typed by a person → lovelace", () => {
     expect(parseAda(text)).toEqual({ ok: true, value: lovelace });
   });
 
+  it.each(["2,5", "1,00", "12,3456", ",5"])("refuses %j: a decimal comma would read 10x too large", (text) => {
+    expect(parseAda(text)).toEqual({ ok: false, error: "Use a dot for decimals, like 2.5" });
+  });
+
   it("keeps precision past Number.MAX_SAFE_INTEGER", () => {
     expect(parseAda("45000000000.000001")).toEqual({ ok: true, value: 45_000_000_000_000_001n });
   });

@@ -21,6 +21,10 @@ describe("displayAddress: CIP-30 hex address → bech32", () => {
     expect(displayAddress(testnet)).toMatch(/^addr_test1/);
     expect(displayAddress(mainnet)).toMatch(/^addr1/);
   });
+  it("doesn't invent a bech32 address for a Byron address", () => {
+    const byron = "82d818582183581c" + "00".repeat(28) + "a0001a00000000";
+    expect(displayAddress(byron)).toBe(byron);
+  });
   it("falls back to the raw value when it isn't hex", () => {
     expect(displayAddress("addr_test1already")).toBe("addr_test1already");
   });
