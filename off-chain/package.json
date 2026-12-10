@@ -1,7 +1,7 @@
 {
   "name": "cauce-cardano-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard bindings for cauce-cardano — importable as a library",
+  "description": "Off-chain bindings for the cauce-cardano validators, importable as a library",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
