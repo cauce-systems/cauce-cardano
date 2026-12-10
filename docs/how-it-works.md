@@ -168,7 +168,7 @@ flowchart TB
 | The relayer cancels orders it should have paid | Agent (no purchase) | The money always goes back to the agent |
 | A tab's Cauce fees are smaller than an envelope | Agent | At most 1.5 ADA per tab, to the pool's investors |
 | ADA/USD moves while money sits on Base | Investors | `outside_cap`, frequent reports |
-| The relayer stops collecting payouts | Investors (share value lags) | Only the relayer may collect, so nobody can game the gap; the money waits safely |
+| The relayer stops collecting payouts | Investors (share value lags) | The money waits safely at the pool; the gap is the relayer's to keep short |
 | The share value is stale between a payment and its report | Investors | Caps, frequent rebalances |
 
 The full list, with the reasoning, is under *Trust assumptions* in each spec.

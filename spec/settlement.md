@@ -327,7 +327,7 @@ payee, who is the only one paid.
    the whole value of `own`.
 3. If `fees > 0`, with `envelope = max(fees, fee_envelope)`:
    - there is an output to `pool_address`, tagged with exactly
-     `tag(o, fees)`, with at least `fees`;
+     `tag(o, fees)`, with at least `envelope`;
    - there is an output to `owner`, `tag(o, 0)`, with at least the whole
      value of `own` minus `envelope` lovelace.
 

@@ -215,7 +215,9 @@ Redeemer: ignored (any `Data`). The case is read from the mint field.
 ### `pool` (spending validator)
 
 **Payout input** (no pool NFT in it): passes if and only if an input holding
-the pool NFT is spent in the same transaction.
+the pool NFT is spent in the same transaction. That the pool UTxO is spent
+with `Rebalance` is enforced on the pool UTxO's side: `Deposit`, `Redeem` and
+`PayTreasury` each fail when any other input sits at the pool address.
 
 **Pool UTxO** (holds the pool NFT), for every redeemer:
 
@@ -273,7 +275,7 @@ defined. The launcher keeps its seed shares for this.
 | | |
 |---|---|
 | Inputs | Pool UTxO (`Rebalance { outside }`), any payouts, and, when bringing money back, the relayer's funds. |
-| Reference inputs | Settings. |
+| Reference inputs | Settings, only when `outside` rises. |
 | Signers | The relayer. |
 | Outputs | Continuing pool UTxO with the new `outside`. When sending money out, `w` lovelace to the relayer. |
 
@@ -328,13 +330,14 @@ than the fair share, never pays more than the fair value, and never lowers
   holds. The rule `O' <= O + w` stops it from inflating the share price, and
   `outside_cap` bounds how much it can hold at once. Proving the Base
   balance on-chain is future work.
-- **Value lags reality.** Between the relayer paying an order and reporting
-  it, `O` is too high. Between a release and its collection, `B` is too low.
-  Since only the relayer collects, the two can't be mixed in one transaction
-  by someone else, but they can be stale at the same time.
-  Someone who sees both can time a deposit or redemption against the stale
-  value. The relayer reports and collects together in one Rebalance to keep
-  the gap short. The caps bound the size of the gap.
+- **Value lags reality.** Between the relayer paying an order on Base and
+  the `Rebalance` that collects its release and reports its price, `V`
+  doesn't yet include the order's pool fee (and briefly counts the spent
+  price in `O`). Someone watching can time a deposit or redemption against
+  that stale value. Because only the relayer collects, nobody can count a
+  released order twice; what remains is about the pool fee of each
+  uncollected order, and the relayer keeps the gap short by rebalancing
+  often. The caps bound it.
 - **The launch is trusted.** The `share` policy can't check that the NFT went
   to the pool address. Off-chain code and the dashboard check the pool UTxO's
   address and datum before anyone deposits.
