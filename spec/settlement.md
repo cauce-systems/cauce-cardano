@@ -337,8 +337,11 @@ guarantee:
 - **The relayer's report is trusted (D-13).** The contract checks that the
   relayer signed `(order, Base tx hash)`. It does not check that the Base
   transaction exists or paid the right amount to the right recipient. A
-  dishonest relayer can release an order without paying. Replacing the
-  signature with an oracle or a Base light client is future work.
+  dishonest relayer can release an order without paying. What it can't do is
+  hide it: `base_tx_hash` is public in every release, so anyone can check on
+  Base that the transaction exists and paid the order, and the dashboard links
+  each release to it. Replacing the signature with an oracle or a Base light
+  client is future work.
 - **The relayer must stop paying near the deadline.** If the relayer pays on
   Base but the release doesn't land before `deadline`, the buyer can refund
   and the pool absorbs the loss. The relayer only pays orders whose deadline
