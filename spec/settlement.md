@@ -116,7 +116,9 @@ relayer pays exactly what the buyer agreed to.
 The UTxO's own output reference changes with every claim (the tab continues
 into a new output), so it can't be what the agent signs. Spending the input
 that `tab_id` names makes the id unique. The open transaction is not
-validated on-chain, so off-chain code must pick it this way (see INV-12).
+validated on-chain, so nothing stops two tabs from sharing a `tab_id`. If
+they do, a voucher for one is valid on the other. Off-chain code must open one
+tab per spent input (see [Trust assumptions](#trust-assumptions) and INV-13).
 
 ## Redeemer
 
@@ -169,6 +171,10 @@ Shared notation:
 
 - `own` is the input being validated, `own_ref` its output reference and
   `v_in` the pool-asset quantity in it.
+- `reserve` is what a tab keeps for the owner so its UTxO stays above the
+  ledger's min-UTxO: `2_000_000` (2 ADA) when the pool asset is lovelace, `0`
+  when it is a token (the min-ADA is then lovelace, which a claim never
+  moves). A tab's **claimable balance** is `v_in - reserve`.
 - `fee(x, bps) = ceil(x * bps / 10_000)`. Fees round **up**, in favor of the
   party being paid the fee.
 - `tag(o)` means output `o` has the inline datum `own_ref`. Every payout output
@@ -213,7 +219,7 @@ is paid from other inputs.
 1. Before `expiry`.
 2. Settings read and checked as above.
 3. `amount > claimed`. Let `delta = amount - claimed`.
-4. `delta <= v_in`.
+4. `delta <= v_in - reserve`.
 5. `signature` verifies under `agent_vkey` over
    `Voucher { tab_id, amount }`.
 6. With `cauce_fee = fee(delta, cauce_fee_bps)`: if `cauce_fee > 0`, there is
@@ -227,9 +233,15 @@ is paid from other inputs.
      `amount`;
    - a value equal to `own`'s value minus `delta` of the pool asset. No other
      asset leaves.
-9. If `delta == v_in` (the tab is drained), there is no continuing output, and
-   there is an output to `owner`, tagged, with at least `own`'s value minus
-   `delta` of the pool asset (the min-ADA and anything else left).
+9. If `delta == v_in` (only possible when the pool asset is a token and the
+   tab is drained), there is no continuing output, and there is an output to
+   `owner`, tagged, with at least `own`'s value minus `delta` of the pool
+   asset (the min-ADA and anything else left).
+
+With a lovelace pool asset, a tab never drains by claims: the continuing
+output keeps at least `reserve`, and `Close` returns it to the owner after
+expiry. The agent must not sign a cumulative amount above
+`claimed + v_in - reserve`, since the payee could never claim it.
 
 The payee and Cauce split `delta` exactly: Cauce gets `ceil(1%)` and the payee
 the rest, so no unit is lost or created. Nobody needs to sign the transaction:
@@ -309,12 +321,13 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-4 | On release, the pool gets at least the order's value minus Cauce's fee, which is at least `price + fee(price, pool_fee_bps)`. Cauce gets at least `fee(price, cauce_fee_bps)`. | `inv_4_release_pays_pool_and_cauce_fees` |
 | INV-5 | An order above `max_order_price`, or locking less than price plus both fees, can't be released. | `inv_5_release_respects_cap_and_fees` |
 | INV-6 | A claim pays only on a voucher signed by `agent_vkey` for this `tab_id` whose cumulative amount is greater than `claimed`. A replayed or lower voucher fails. | `inv_6_claim_requires_newer_voucher` |
-| INV-7 | A claim never pays more than the tab holds: `delta <= v_in`. | `inv_7_claim_never_exceeds_balance` |
+| INV-7 | A claim never pays more than the tab's claimable balance: `delta <= v_in - reserve`. | `inv_7_claim_never_exceeds_balance` |
 | INV-8 | A claim splits `delta` exactly: `fee(delta, cauce_fee_bps)` to Cauce and the rest to the payee. | `inv_8_claim_splits_exactly` |
 | INV-9 | A continuing tab keeps its address and every datum field except `claimed`, and loses exactly `delta` of the pool asset. | `inv_9_tab_continues_unchanged_but_claimed` |
 | INV-10 | `Claim` only before `expiry`, `Close` only after it, and `Close` pays the whole tab to `owner`. | `inv_10_claim_before_close_after_expiry` |
 | INV-11 | A transaction spends at most one settlement input, and every payout carries the `own_ref` tag, so one output can't satisfy two obligations. | `inv_11_no_double_satisfaction` |
 | INV-12 | Fees and caps come from the Settings reference input. A transaction without it, with two, or with out-of-range values fails. | `inv_12_settings_required_and_checked` |
+| INV-13 | A voucher is valid only on a tab whose `tab_id` it names: the same voucher fails on a tab with another `tab_id`, even with the same `agent_vkey`. (Two tabs sharing one `tab_id` aren't prevented on-chain; see Trust assumptions.) | `inv_13_voucher_bound_to_tab_id` |
 
 ## Trust assumptions
 
@@ -336,6 +349,11 @@ guarantee:
   guard.
 - **The payee must claim before `expiry`.** Vouchers not claimed by then are
   lost to the payee, and the owner closes the tab.
+- **`tab_id` uniqueness is off-chain.** Opening isn't validated, so two tabs
+  can share a `tab_id`, and a voucher for one then pays out on both. The
+  open builder takes `tab_id` from an input it spends and creates one tab per
+  transaction, and the agent signs vouchers only for tabs it opened. A tab
+  someone else funds with our `agent_vkey` only risks that someone's money.
 - **`agent_vkey` is a hot key.** Whoever holds it can sign vouchers up to the
   tab's balance. The tab's balance bounds the loss, and the mandate wallet's
   caps (A-06) bound the balance.
