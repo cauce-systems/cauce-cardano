@@ -7,13 +7,18 @@
 //// shares (1 lovelace each), nothing outside and nothing owed to Cauce.
 
 use aiken/fuzz
-use cardano/assets
-use cardano/transaction.{DatumHash, InlineDatum, Input, NoDatum, Output}
+use cardano/address.{Address, Inline, VerificationKey}
+use cardano/assets.{PolicyId}
+use cardano/transaction.{
+  DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference,
+}
+use cauce/fixtures
+use cauce/pool
 use cauce/pool_fixtures.{
   ada, inline, output_to, payout_input, payout_ref, pool_address,
-  pool_address_staked, pool_datum, pool_input, pool_output, pool_value, relayer,
-  run, run_pool, settings_ref, share_policy, shares, tagged, treasury, tx,
-  wallet, wallet_input,
+  pool_address_staked, pool_datum, pool_input, pool_output, pool_ref, pool_value,
+  relayer, run, run_pool, settings_ref, share_policy, shares, tagged, treasury,
+  treasury_output, tx, wallet, wallet_input,
 }
 use cauce/share_math
 use cauce/types.{
@@ -126,8 +131,9 @@ fn pay_treasury(
   )
 }
 
+/// The treasury output of a sweep of our pool UTxO.
 fn to_treasury(lovelace: Int) -> Output {
-  output_to(treasury(), assets.from_lovelace(lovelace))
+  treasury_output(lovelace, pool_ref)
 }
 
 /// A released order of 10 ADA: price, 1% pool fee, 1% Cauce fee.
@@ -353,7 +359,8 @@ test inv_p12_cauce_owed_always_backed() fail {
   )
 }
 
-/// INV-P13: 10 ADA owed, all of it to the treasury, `cauce_owed` back to 0.
+/// INV-P13: 10 ADA owed, all of it to the treasury in an output tagged with
+/// this pool UTxO, `cauce_owed` back to 0.
 test inv_p13_treasury_paid_only_what_is_owed() {
   pay_treasury(
     112 * ada,
@@ -523,6 +530,18 @@ test deposit_minting_one_more_share_fails() fail {
     pool_datum(100 * ada, 0, 0),
     110 * ada,
     pool_datum(100 * ada + 6_796_117, 0, 0),
+    6_796_117,
+  )
+}
+
+/// The datum records the fair S + m, but one more share is minted: only the
+/// exact-mint check stops it.
+test deposit_minting_more_than_the_datum_records_fails() fail {
+  deposit(
+    103 * ada,
+    pool_datum(100 * ada, 0, 0),
+    110 * ada,
+    pool_datum(100 * ada + 6_796_116, 0, 0),
     6_796_117,
   )
 }
@@ -1026,7 +1045,7 @@ test pay_treasury_to_someone_else_fails() fail {
     pool_datum(100 * ada, 0, 10 * ada),
     102 * ada,
     pool_datum(100 * ada, 0, 0),
-    output_to(wallet(), assets.from_lovelace(10 * ada)),
+    Output { ..to_treasury(10 * ada), address: wallet() },
   )
 }
 
@@ -1094,6 +1113,102 @@ test pay_treasury_minting_fails() fail {
       [],
     ),
   )
+}
+
+test pay_treasury_untagged_output_fails() fail {
+  pay_treasury(
+    112 * ada,
+    pool_datum(100 * ada, 0, 10 * ada),
+    102 * ada,
+    pool_datum(100 * ada, 0, 0),
+    output_to(treasury(), assets.from_lovelace(10 * ada)),
+  )
+}
+
+test pay_treasury_tagged_with_another_utxo_fails() fail {
+  pay_treasury(
+    112 * ada,
+    pool_datum(100 * ada, 0, 10 * ada),
+    102 * ada,
+    pool_datum(100 * ada, 0, 0),
+    treasury_output(10 * ada, payout_ref(0)),
+  )
+}
+
+/// The treasury's payment key, but someone else's stake credential.
+test pay_treasury_under_another_stake_credential_fails() fail {
+  pay_treasury(
+    112 * ada,
+    pool_datum(100 * ada, 0, 10 * ada),
+    102 * ada,
+    pool_datum(100 * ada, 0, 0),
+    Output {
+      ..to_treasury(10 * ada),
+      address: Address {
+        payment_credential: treasury().payment_credential,
+        stake_credential: Some(Inline(VerificationKey(#"57a4e0"))),
+      },
+    },
+  )
+}
+
+// A second pool (a relaunch, say) with its own share policy and the same
+// treasury, also owed 10 ADA.
+
+const other_policy: PolicyId =
+  #"0b0b0000000000000000000000000000000000000000000000000000"
+
+const other_ref: OutputReference =
+  OutputReference { transaction_id: #"b001", output_index: 0 }
+
+fn other_pool_output(lovelace: Int, datum: PoolDatum) -> Output {
+  Output {
+    address: address.from_script(
+      #"b0010000000000000000000000000000000000000000000000000000",
+    ),
+    value: assets.from_lovelace(lovelace)
+      |> assets.add(other_policy, pool_token_name, 1),
+    datum: inline(datum),
+    reference_script: None,
+  }
+}
+
+/// Both pools swept in one transaction with a single 10 ADA treasury output:
+/// without the tag, each sweep would accept the same output and the sender
+/// would keep the other 10 ADA. The output is tagged for our pool, so ours
+/// passes and the other pool's sweep fails.
+test pay_treasury_two_pools_sharing_one_output_fail() fail {
+  let owed = pool_datum(100 * ada, 0, 10 * ada)
+  let swept = pool_datum(100 * ada, 0, 0)
+  let transaction = tx(
+    [
+      pool_input(112 * ada, owed),
+      Input {
+        output_reference: other_ref,
+        output: other_pool_output(112 * ada, owed),
+      },
+    ],
+    [
+      pool_output(102 * ada, swept),
+      other_pool_output(102 * ada, swept),
+      to_treasury(10 * ada),
+    ],
+    assets.zero,
+    [],
+    [],
+  )
+  and {
+    run_pool(PayTreasury, transaction),
+    pool.spend(
+      fixtures.settings_policy,
+      other_policy,
+      relayer,
+      treasury(),
+      PayTreasury,
+      other_ref,
+      transaction,
+    ),
+  }
 }
 
 // ----------------------------- Property: deposit ------------------------------

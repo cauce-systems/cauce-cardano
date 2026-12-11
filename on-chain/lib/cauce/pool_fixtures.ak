@@ -144,6 +144,18 @@ pub fn output_to(address: Address, value: Assets) -> Output {
   Output { address, value, datum: NoDatum, reference_script: None }
 }
 
+/// A PayTreasury output: `lovelace` to the treasury, tagged with the pool
+/// UTxO it sweeps.
+pub fn treasury_output(lovelace: Int, swept: OutputReference) -> Output {
+  let tag: Data = swept
+  Output {
+    address: treasury(),
+    value: assets.from_lovelace(lovelace),
+    datum: InlineDatum(tag),
+    reference_script: None,
+  }
+}
+
 /// A transaction with these inputs, outputs, mint, signers and reference
 /// inputs, and nothing else.
 pub fn tx(

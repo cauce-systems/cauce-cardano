@@ -197,6 +197,9 @@ fn pool_utxo(
     }
     PayTreasury -> {
       let t = b_in - b_out
+      // The treasury output names the pool UTxO it sweeps, so one output
+      // can't pay two pools' sweeps at once (no double satisfaction).
+      let own_tag: Data = own.output_reference
       and {
         no_payouts,
         minted == [],
@@ -205,7 +208,11 @@ fn pool_utxo(
         list.any(
           tx.outputs,
           fn(output) {
-            output.address == treasury && assets.lovelace_of(output.value) >= t
+            and {
+              output.address == treasury,
+              assets.lovelace_of(output.value) >= t,
+              output.datum == InlineDatum(own_tag),
+            }
           },
         ),
         next == PoolDatum { shares: s, outside: o, cauce_owed: 0 },
