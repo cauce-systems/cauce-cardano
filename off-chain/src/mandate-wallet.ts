@@ -11,6 +11,7 @@ import {
   walletDatumToData,
   walletSpendRedeemer,
 } from "@contracts-library/meshjs";
+import { validitySlackMs } from "./wait.js";
 import {
   applyParamsToScript,
   type Data,
@@ -266,7 +267,7 @@ export function lockWindow(
   periodMs: number,
   options: { slackMs?: number; ttlMs?: number; minWindowMs?: number } = {},
 ): { from: number; until: number } | { waitMs: number } {
-  const slack = options.slackMs ?? LOCK_SLACK_MS;
+  const slack = options.slackMs ?? validitySlackMs(LOCK_SLACK_MS);
   const ttl = options.ttlMs ?? LOCK_TTL_MS;
   const minWindow = options.minWindowMs ?? MIN_LOCK_WINDOW_MS;
   const end = periodEnd(now, periodMs);

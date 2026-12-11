@@ -446,6 +446,8 @@ just -f off-chain/Justfile stack-smoke                       # or: drive it end 
 3. The agent opens a prepaid tab from its wallet, makes six calls through the gateway, and one batched claim pays the provider.
 4. A purchase whose provider goes down is cancelled and the money comes back, with no payment on Base.
 
+On **preprod**, with no devnet running, the same two commands use the Cauce instance Juli deployed (`off-chain/deployments/preprod.json`): put `MNEMONIC` (the relayer's key) and `DEMETER_API_KEY` in `off-chain/.env.local`, and the stack funds three test wallets from the relayer wallet, launches the agent's wallet once (remembered in the gitignored `off-chain/.stack/`) and runs the same story. Each step takes a block or more (about 20 s, sometimes over a minute), so a run takes about 8 minutes, and the pool of that deployment changes for real.
+
 One purchase spends the API's price in test USDC (0.80 by default; `PRICE_USD` changes it). On a devnet, tabs last minutes, not hours, because a young devnet's time horizon is short.
 
 ## Built during the hackathon

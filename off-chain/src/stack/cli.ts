@@ -1,4 +1,4 @@
-// The whole Cauce stack from one command, on the devnet the root .env names.
+// The whole Cauce stack from one command: on the devnet the root .env names, or, with none, on preprod.
 //
 //   just -f off-chain/Justfile stack          run it and leave it up: connect Claude to the MCP server it prints
 //   just -f off-chain/Justfile stack-smoke    run it, drive it end to end like an agent would, and stop
@@ -12,7 +12,8 @@ import { existsSync } from "node:fs";
 import { config as loadDotenv } from "dotenv";
 
 import { smoke } from "./smoke.js";
-import { startStack } from "./stack.js";
+import { provisionPreprod } from "./preprod.js";
+import { provisionDevnet, startServices } from "./stack.js";
 
 if (existsSync("../.env")) loadDotenv({ path: "../.env", override: false });
 
@@ -31,22 +32,29 @@ if (mode !== "serve" && mode !== "smoke") {
   process.exit(2);
 }
 
-const indexerUrl = need("INDEXER_URL", "start a devnet first: just -f devnet/Justfile dev");
-const adminUrl = need("YACI_ADMIN_URL", "start a devnet first: just -f devnet/Justfile dev");
+// A devnet if the .env seam names one; preprod otherwise.
+const onDevnet = (process.env.INDEXER_URL ?? "").trim() !== "";
 const evmKeyFile = need("EVM_KEY_FILE", "a file holding a 0x Base Sepolia key with test USDC (https://faucet.circle.com)");
 
 const t0 = Date.now();
 const say = (line: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s  ${line}`);
 
-const stack = await startStack({
-  indexerUrl,
-  adminUrl,
+const options = {
   evmKeyFile,
   ...(process.env.PRICE_USD ? { priceUsd: process.env.PRICE_USD } : {}),
+  ...(process.env.LOVELACE_PER_USD ? { lovelacePerUsd: BigInt(process.env.LOVELACE_PER_USD) } : {}),
   ...(mode === "serve" ? { ports: { mcp: Number(process.env.MCP_PORT ?? 4050), gateway: Number(process.env.GATEWAY_PORT ?? 4040), relayer: Number(process.env.RELAYER_PORT ?? 4030) } } : {}),
   ...(process.env.MCP_TOKEN ? { mcpToken: process.env.MCP_TOKEN } : {}),
   say,
-});
+};
+const provisioned = onDevnet
+  ? await provisionDevnet({
+      ...options,
+      indexerUrl: need("INDEXER_URL", "start a devnet first: just -f devnet/Justfile dev"),
+      adminUrl: need("YACI_ADMIN_URL", "start a devnet first: just -f devnet/Justfile dev"),
+    })
+  : await provisionPreprod({ say });
+const stack = await startServices(provisioned, options);
 
 if (mode === "smoke") {
   try {
@@ -62,7 +70,7 @@ if (mode === "smoke") {
 } else {
   const pool = await stack.poolView();
   console.log(`
-The Cauce stack is up (devnet).
+The Cauce stack is up (${stack.label}).
 
   Connect Claude to the MCP server:
     claude mcp add --transport http cauce ${stack.mcpUrl} --header "Authorization: Bearer ${stack.mcpToken}"

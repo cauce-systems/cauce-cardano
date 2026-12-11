@@ -8,6 +8,7 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
+import { txWaitMs } from "./wait.js";
 import { inlineOnly, type TxStats } from "./mandate-wallet-deploy.js";
 import { lovelaceOf, type OrderDatum } from "./mandate-wallet.js";
 import type { ChainProvider } from "./node.js";
@@ -74,7 +75,7 @@ export async function submitAndWait(
   chain: Chain,
   payer: MeshWallet,
   parts: PartEntry[],
-  timeoutMs = 90_000,
+  timeoutMs = txWaitMs(),
 ): Promise<TxResult> {
   const builder = new TxBuilder({ network: chain.network, provider: chain.provider });
   const built = await builder.build(parts, { payer });
@@ -97,8 +98,16 @@ export async function submitAndWait(
       if (left.length === 0) break;
       if (left.length < built.inputs.length) {
         partlySince ??= Date.now();
-        // Indexers show a block's spends together; give them a few seconds anyway.
-        if (Date.now() - partlySince > 20_000) {
+        // Indexers show a block's spends together; give them a few seconds anyway. On preprod each
+        // address can lag the others by much longer, so the patience grows with the wait we allow
+        // (a third of it, at least 20 s), and before giving up we ask the chain whether OUR
+        // transaction is there: the inputs' view is the thing that lags.
+        if (Date.now() - partlySince > Math.max(20_000, Math.floor(timeoutMs / 3))) {
+          const ours = await chain.provider.fetchTxInfo(built.txHash).then(
+            () => true,
+            () => false,
+          );
+          if (ours) break;
           const taken = built.inputs.find((i) => !left.includes(i));
           throw new BusyError(
             `Another transaction spent ${taken?.txHash}#${taken?.outputIndex} first, so ${built.txHash} never landed: retry`,

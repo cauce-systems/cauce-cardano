@@ -10,6 +10,7 @@ import {
   walletDatumToData,
   walletMintParts,
 } from "@contracts-library/meshjs";
+import { txWaitMs } from "./wait.js";
 import {
   type Data,
   deserializeAddress,
@@ -130,7 +131,7 @@ export async function waitForOutput(
   address: string,
   txHash: string,
   unit?: string,
-  timeoutMs = 90_000,
+  timeoutMs = txWaitMs(),
 ): Promise<UTxO> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -363,6 +364,7 @@ export async function lockOrderFromMandate(options: {
     settlementAddress: options.settlementAddress,
     lovelace: options.lovelace,
     orderData,
+    waitMs: txWaitMs(),
   });
   return { ...stats, waitedMs, landedTxHash: landed.input.txHash };
 }
@@ -425,6 +427,7 @@ export async function openTabFromMandate(options: {
     settlementAddress: options.deployment.settlementAddress,
     lovelace,
     orderData: tabDatumToData(tab),
+    waitMs: txWaitMs(),
   });
   return { ...stats, tabId: { txHash: walletUtxo.input.txHash, outputIndex: walletUtxo.input.outputIndex }, landedTxHash: landed.input.txHash, tab };
 }
@@ -452,6 +455,8 @@ export async function checkLock(
     settlementAddress: string;
     lovelace: bigint;
     orderData: Data;
+    /** How long to keep looking for the settlement output (default: look once). */
+    waitMs?: number;
   },
 ): Promise<void> {
   const amount = c.landed.output.amount;
@@ -464,13 +469,21 @@ export async function checkLock(
     throw new Error("The new wallet UTxO doesn't carry the datum the lock built");
   }
   const txHash = c.landed.input.txHash;
-  const locked = (await provider.fetchAddressUTxOs(c.settlementAddress)).filter(
-    (u) =>
-      u.input.txHash === txHash &&
-      u.output.amount.length === 1 &&
-      lovelaceOf(u) === c.lovelace &&
-      sameData(u.output.plutusData, serializeData(c.orderData)),
-  );
+  // The wallet's move can show before the settlement address's list does: the indexer answers
+  // each address on its own. Look again until `waitMs` has passed.
+  const until = Date.now() + (c.waitMs ?? 0);
+  let locked: UTxO[] = [];
+  for (;;) {
+    locked = (await provider.fetchAddressUTxOs(c.settlementAddress)).filter(
+      (u) =>
+        u.input.txHash === txHash &&
+        u.output.amount.length === 1 &&
+        lovelaceOf(u) === c.lovelace &&
+        sameData(u.output.plutusData, serializeData(c.orderData)),
+    );
+    if (locked.length > 0 || Date.now() >= until) break;
+    await sleep(2_000);
+  }
   if (locked.length !== 1) {
     throw new Error(`Expected one settlement output with our Order in ${txHash}, found ${locked.length}`);
   }
@@ -487,7 +500,7 @@ export async function waitForWalletMove(
   provider: ChainProvider,
   wallet: MandateWallet,
   spent: UTxO,
-  timeoutMs = 90_000,
+  timeoutMs = txWaitMs(),
 ): Promise<UTxO> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

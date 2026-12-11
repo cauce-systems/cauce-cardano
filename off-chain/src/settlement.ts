@@ -18,6 +18,7 @@ import {
   validity,
 } from "@meshsdk/core";
 
+import { validitySlackMs } from "./wait.js";
 import {
   checkMandateSpend,
   feeOf,
@@ -248,7 +249,7 @@ export function readSettlementUtxos(
 /** A validity window that ends by `deadline` (Release, Claim): from a little before now. */
 export function windowBefore(now: number, deadline: bigint): { from: number; until: number } {
   const until = Math.min(now + SPEND_TTL_MS, Number(deadline));
-  const from = now - SPEND_SLACK_MS;
+  const from = now - validitySlackMs(SPEND_SLACK_MS);
   if (until <= now) throw new Error("Too late: the deadline has passed");
   return { from, until };
 }
@@ -256,8 +257,9 @@ export function windowBefore(now: number, deadline: bigint): { from: number; unt
 /** A validity window that starts strictly after `deadline` (Refund, Close). */
 export function windowAfter(now: number, deadline: bigint): { from: number; until: number } {
   const from = Number(deadline) + 1;
-  if (from > now - SPEND_SLACK_MS) {
-    const wait = Math.ceil((from - (now - SPEND_SLACK_MS)) / 1000);
+  const slack = validitySlackMs(SPEND_SLACK_MS);
+  if (from > now - slack) {
+    const wait = Math.ceil((from - (now - slack)) / 1000);
     throw new Error(`Too early: the deadline hasn't passed yet (try again in about ${wait} s)`);
   }
   return { from, until: now + SPEND_TTL_MS };
