@@ -17,6 +17,7 @@ import {
 import {
   lockWindow,
   type MandateCaps,
+  type MandateScripts,
   mandateSpendParts,
   type OrderDatum,
   orderDatumToData,
@@ -60,15 +61,28 @@ function report(label: string, s: TxStats): void {
  * before it signs, so a refused spend never reaches the chain. Any other
  * error (a bad UTxO, a network failure) fails the test.
  */
-async function refused(spend: Promise<unknown>): Promise<void> {
+async function refused(
+  spend: Promise<unknown>,
+  scripts: MandateScripts,
+  which: keyof MandateScripts,
+): Promise<void> {
   const error = await spend.then(
     () => undefined,
     (e: unknown) => e,
   );
   expect(error, "the spend went through").toBeDefined();
   const code = (error as { code?: string }).code;
-  console.log(`[mandate] refused: ${code}: ${String((error as Error).message).slice(0, 200)}`);
+  const message = String((error as Error).message);
+  console.log(`[mandate] refused (${which}): ${code}: ${message.slice(0, 200)}`);
   expect(code).toBe("EVALUATION_FAILED");
+  // Withdrawals sit in the transaction ordered by reward account; all three
+  // are script accounts on one network, so by script hash. The failing
+  // redeemer's index names the script that refused.
+  const order = (Object.keys(scripts) as (keyof MandateScripts)[])
+    .map((k) => ({ k, hash: scriptHashOf(scripts[k]) }))
+    .sort((a, b) => (a.hash < b.hash ? -1 : 1))
+    .map((x) => x.k);
+  expect(message).toContain(`Reward[${order.indexOf(which)}] failed`);
 }
 
 async function newWallet(provider: ChainProvider, ada: string): Promise<MeshWallet> {
@@ -220,17 +234,17 @@ describe.runIf(onDevnet)("mandate wallet on the devnet", () => {
   }, 180_000);
 
   it("refuses a destination that is not on the allow-list", async () => {
-    await refused(rawSpend({ address: stranger, lovelace: 2n * ADA }));
+    await refused(rawSpend({ address: stranger, lovelace: 2n * ADA }), mandate.scripts, "allowList");
   }, 120_000);
 
   it("refuses a script destination that is not ours, even with an Order datum", async () => {
     const other = settlementAddress("0d".repeat(28), 0);
-    await refused(rawSpend({ address: other, lovelace: 2n * ADA, withOrder: true }));
+    await refused(rawSpend({ address: other, lovelace: 2n * ADA, withOrder: true }), mandate.scripts, "allowList");
   }, 120_000);
 
   it("refuses a purchase over the per-purchase cap", async () => {
     // 10 ADA is the most one spend may take; the script's bound is strict.
-    await refused(rawSpend({ address: settlement, lovelace: CAPS.perPurchaseMax + 1n, withOrder: true }));
+    await refused(rawSpend({ address: settlement, lovelace: CAPS.perPurchaseMax + 1n, withOrder: true }), mandate.scripts, "perPurchase");
   }, 120_000);
 
   it(
@@ -248,7 +262,7 @@ describe.runIf(onDevnet)("mandate wallet on the devnet", () => {
       const first = await lock(8n * ADA); // 8 of 15
       report("period: lock 8 ADA", first);
       // 8 + 8 = 16 > 15: the period script refuses (bypassing the off-chain guard).
-      await refused(rawSpend({ address: settlement, lovelace: 8n * ADA, withOrder: true }));
+      await refused(rawSpend({ address: settlement, lovelace: 8n * ADA, withOrder: true }), mandate.scripts, "period");
       const second = await lock(7n * ADA); // 15 of 15, the cap is inclusive
       report("period: lock 7 ADA", second);
       const state = readPeriodState(
@@ -256,7 +270,7 @@ describe.runIf(onDevnet)("mandate wallet on the devnet", () => {
         scriptHashOf(mandate.scripts.period),
       );
       expect(state.accSpend).toBe(15_000_000);
-      await refused(rawSpend({ address: settlement, lovelace: 2n * ADA, withOrder: true })); // 15 + 2 > 15
+      await refused(rawSpend({ address: settlement, lovelace: 2n * ADA, withOrder: true }), mandate.scripts, "period"); // 15 + 2 > 15
 
       // The next period starts over.
       await sleep(Math.max(0, state.period - Date.now()) + 1_000);

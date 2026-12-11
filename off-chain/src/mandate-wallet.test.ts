@@ -18,8 +18,10 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./contract.js";
+import { checkLock } from "./mandate-wallet-deploy.js";
 import {
   allowedPayments,
+  continuationOf,
   DEMO_CAPS,
   feeOf,
   initialMandateDatum,
@@ -276,7 +278,7 @@ describe("lock parts", () => {
     ).toThrow(/period cap/);
   });
 
-  it("refuses a window across a period boundary and the wallet as buyer", () => {
+  it("refuses a window across a period boundary and the wallet as buyer (not a key address)", () => {
     expect(() =>
       lockOrderParts({ ...base, until: 180_001, walletUtxo: walletUtxo(0, 0), lovelace: 1_000_000n }),
     ).toThrow(/one period/);
@@ -287,7 +289,96 @@ describe("lock parts", () => {
         walletUtxo: walletUtxo(0, 0),
         lovelace: 1_000_000n,
       }),
-    ).toThrow(/mandate wallet/);
+    ).toThrow(/key address/);
+  });
+
+  it("refuses a lock that would leave the wallet below its minimum", () => {
+    // 12 ADA in the wallet, 2 must stay: 10 can go, 10.000001 can't.
+    expect(() => lockOrderParts({ ...base, walletUtxo: walletUtxo(0, 0, "12000000"), lovelace: 10_000_000n })).not.toThrow();
+    expect(() =>
+      lockOrderParts({ ...base, walletUtxo: walletUtxo(0, 0, "11999999"), lovelace: 10_000_000n }),
+    ).toThrow(/must keep 2000000/);
+  });
+
+  it("sends tokens someone deposited into the wallet to the agent's change, not into the wallet again", () => {
+    const junk = walletUtxo(0, 0);
+    junk.output.amount.push(
+      { unit: "ab".repeat(28) + "6a756e6b", quantity: "1000" },
+      { unit: "cd".repeat(28), quantity: "5" },
+    );
+    const parts = lockOrderParts({ ...base, walletUtxo: junk, lovelace: 5_000_000n }).flat(2) as {
+      kind?: string;
+    }[];
+    const outputs = (parts.filter((p) => p.kind === "output") as OutputPart[]).map((p) => p.output);
+    const wallet = outputs.find((o) => o.address === WALLET_ADDRESS)!;
+    expect(wallet.amount.coin).toBe("95000000");
+    expect(wallet.amount.multiasset).toEqual({ [WALLET]: { "6d616e64617465": "1" } });
+    // No part pays the junk anywhere: the builder returns it as the payer's change.
+    expect(JSON.stringify(outputs)).not.toContain("6a756e6b");
+    expect(continuationOf({ ...base, walletUtxo: junk, payout: { address: SETTLEMENT_ADDRESS, lovelace: 5_000_000n } }))
+      .toMatchObject({ lovelace: 95_000_000n, nftUnit: WALLET + "6d616e64617465" });
+  });
+});
+
+describe("checking a lock that landed", () => {
+  const order = { buyer: OWNER_ADDRESS, orderHash: ORDER_HASH, price: 5_000_000n, deadline: 0n };
+  const orderData = orderDatumToData(order);
+  const params = {
+    walletScript: WALLET_SCRIPT,
+    walletUtxo: walletUtxo(0, 0),
+    walletSettingsUtxo: settingsUtxo,
+    scripts,
+    caps,
+    agentKeyHash: AGENT,
+    from: 125_000,
+    until: 170_000,
+    payout: { address: SETTLEMENT_ADDRESS, lovelace: 5_100_000n, datum: orderData },
+  };
+  const expected = continuationOf(params);
+  const TX = "77".repeat(32);
+  const landed = (lovelace: bigint, period = 180_000, accSpend = 5_100_000): UTxO => ({
+    input: { txHash: TX, outputIndex: 1 },
+    output: {
+      address: WALLET_ADDRESS,
+      amount: [
+        { unit: "lovelace", quantity: lovelace.toString() },
+        { unit: expected.nftUnit, quantity: "1" },
+      ],
+      plutusData: serializeData(walletDatumToData(mandateDatum(scripts, { period, accSpend }))),
+    },
+  });
+  const settlementOut = (txHash: string, lovelace: bigint, data: Data): UTxO => ({
+    input: { txHash, outputIndex: 0 },
+    output: {
+      address: SETTLEMENT_ADDRESS,
+      amount: [{ unit: "lovelace", quantity: lovelace.toString() }],
+      plutusData: serializeData(data),
+    },
+  });
+  const provider = (utxos: UTxO[]) =>
+    ({ fetchAddressUTxOs: async () => utxos }) as unknown as Parameters<typeof checkLock>[0];
+  const check = (wallet: UTxO, utxos: UTxO[]) =>
+    checkLock(provider(utxos), {
+      landed: wallet,
+      expected,
+      settlementAddress: SETTLEMENT_ADDRESS,
+      lovelace: 5_100_000n,
+      orderData,
+    });
+
+  it("passes when the wallet and the settlement output are what we built", async () => {
+    await expect(check(landed(94_900_000n), [settlementOut(TX, 5_100_000n, orderData)])).resolves.toBeUndefined();
+  });
+
+  it("fails on another value, another period state, or no matching settlement output", async () => {
+    const ok = [settlementOut(TX, 5_100_000n, orderData)];
+    await expect(check(landed(94_000_000n), ok)).rejects.toThrow(/value/);
+    await expect(check(landed(94_900_000n, 180_000, 1), ok)).rejects.toThrow(/datum/);
+    await expect(check(landed(94_900_000n), [settlementOut("88".repeat(32), 5_100_000n, orderData)])).rejects.toThrow(
+      /found 0/,
+    );
+    const otherOrder = orderDatumToData({ ...order, price: 6_000_000n });
+    await expect(check(landed(94_900_000n), [settlementOut(TX, 5_100_000n, otherOrder)])).rejects.toThrow(/found 0/);
   });
 });
 

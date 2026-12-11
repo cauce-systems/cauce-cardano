@@ -379,9 +379,8 @@ No Settings read: the fee was fixed when each claim happened.
 When the buyer pays from the mandate wallet (A-06, #14), the lock is built
 from the wallet library's parts plus the inline `Order` datum: the library's
 own spend builder pays without a datum (#7). The wallet's allow-list must
-contain the settlement address and also the agent's change address and its
-input addresses, or the spend fails: the allow-list checks every output,
-change included (#7). The pre-build check also needed the placeholder change
+contain the settlement address and also the agent's change address, or the
+spend fails: the allow-list checks every output, change included (#7). The pre-build check also needed the placeholder change
 address an older MeshJS builder used while estimating fees; MeshJS 2.0.1's
 `TxBuilder` doesn't (#14). The wallet is one UTxO, so one agent's
 purchases go one at a time, and each spend must fit inside one period of the
@@ -402,15 +401,26 @@ The mandate wallet as built (`off-chain/src/mandate-wallet.ts`, #7, #14):
   Demo: 250 ADA. A lock's validity range sits inside one period, and the
   continuation datum carries the new `{ period, acc_spend }`.
 - **Destinations.** `payment_staking_allow_list` on payment credentials: the
-  settlement script and the agent's key (its change; the same key covers its
-  input addresses). Any stake credential passes. No placeholder address is
-  listed. Because the agent's own key is listed, whoever holds it can also
-  move money from the wallet to the agent's address, within the caps: the
-  caps, not the list, bound what a stolen agent key can take.
-- Caps count lovelace leaving the wallet; the fee is paid by the agent.
+  settlement script and the agent's key (its change comes back to it). Any
+  stake credential passes. No placeholder address is listed.
+- **What a stolen agent key can take: up to the caps.** The list says where
+  money may go, not whose it is once there. Whoever holds the agent's key can
+  lock an `Order` with `buyer` set to their own address and a deadline a
+  second away, then `Refund` it (no signature needed) to themselves, again
+  and again within the caps. It can also pay the agent's own address
+  directly, but taking that off the list would close nothing. Only the caps
+  bound the loss. The wallet library's `recipient_datum_check` could pin the
+  `Order` (its `buyer` to the owner), which is pending the owner's decision.
+- Caps count lovelace leaving the wallet; the fee is paid by the agent. The
+  wallet keeps `WALLET_MIN_LOVELACE` (2 ADA) for its own UTxO; the agent
+  can't spend it, the owner gets it back on close.
+- Tokens other than the wallet NFT (anyone can deposit them: the wallet has
+  no depositor scripts) leave with the next spend, into the agent's change.
 - Off-chain, the lock builder also refuses a `buyer` that isn't a key address
-  or is the wallet, an amount over either cap, and a window across a period
-  boundary.
+  (the wallet included), an amount over either cap or over what the wallet
+  can spend, and a window across a period boundary. After a lock lands,
+  `lockOrderFromMandate` checks that the wallet holds exactly what it built
+  and that the settlement output with its `Order` exists.
 
 ### Release (Order)
 

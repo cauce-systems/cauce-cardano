@@ -124,8 +124,8 @@ function checkCaps(caps: MandateCaps): void {
 
 /**
  * The allow-list's payment credentials: the settlement script, then every
- * extra credential (the agent's change address, whose payment credential also
- * covers its input addresses; see #7). Duplicates count once.
+ * extra credential (the agent's key: its change comes back to it, and the list
+ * checks every output; see #7). Duplicates count once.
  */
 export function allowedPayments(settlementHash: string, extra: Credential[]): Credential[] {
   const list: Credential[] = [{ kind: "script", hash: settlementHash }];
@@ -365,16 +365,58 @@ export type MandateSpendParams = {
   until: number;
 };
 
-function lovelaceOf(utxo: UTxO): bigint {
+export function lovelaceOf(utxo: UTxO): bigint {
   return BigInt(utxo.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
+}
+
+/**
+ * Lovelace that must stay in the wallet UTxO: its NFT and a datum listing
+ * three scripts need about 1.52 ADA at today's parameters, so 2 ADA leaves a
+ * margin. That much of the owner's fund can't be spent by the agent; the
+ * owner gets it back when closing the wallet.
+ */
+export const WALLET_MIN_LOVELACE = 2_000_000n;
+
+/** The wallet NFT's unit: the wallet script hash (= its policy) and the token name. */
+export function walletNftUnit(walletUtxo: UTxO): string {
+  const policy = deserializeAddress(walletUtxo.output.address).scriptHash;
+  const unit = policy + MANDATE_TOKEN_NAME_HEX;
+  if (!walletUtxo.output.amount.some((a) => a.unit === unit && a.quantity === "1")) {
+    throw new Error("The wallet UTxO doesn't hold the wallet NFT");
+  }
+  return unit;
+}
+
+/**
+ * The continuation a spend writes: the wallet's lovelace minus the payout, the
+ * NFT, and the datum with the new period state. Every other token in the
+ * wallet (anyone can deposit tokens: the wallet has no depositor scripts) is
+ * left out, so the builder returns it to the agent's change: junk deposited
+ * into the wallet can't grow every later lock past the size limit.
+ */
+export function continuationOf(p: MandateSpendParams): {
+  lovelace: bigint;
+  nftUnit: string;
+  period: SpendingPeriodState;
+  datum: Data;
+} {
+  const current = readPeriodState(p.walletUtxo, scriptHashOf(p.scripts.period));
+  const period = nextPeriodState(current, p.from, p.caps.periodMs, p.payout.lovelace);
+  return {
+    lovelace: lovelaceOf(p.walletUtxo) - p.payout.lovelace,
+    nftUnit: walletNftUnit(p.walletUtxo),
+    period,
+    datum: walletDatumToData(mandateDatum(p.scripts, period)),
+  };
 }
 
 /**
  * One spend from the wallet, without off-chain guards: the chain decides. The
  * same parts as the library's `walletSpendParts`, except that the payout may
- * carry an inline datum: the agent's signature, a withdraw-0 for each spender
- * script, the validity window, the wallet input, its Settings by reference,
- * the payout, and the continuation carrying the new period state.
+ * carry an inline datum and other tokens go to the agent's change: the
+ * agent's signature, a withdraw-0 for each spender script, the validity
+ * window, the wallet input, its Settings by reference, the payout, and the
+ * continuation (see `continuationOf`).
  *
  * Fees and collateral come from the payer (the agent), whose change returns to
  * its own address: that address's payment credential must be allow-listed (#7).
@@ -382,13 +424,7 @@ function lovelaceOf(utxo: UTxO): bigint {
  * scripts refusing what its guards stop earlier.
  */
 export function mandateSpendParts(p: MandateSpendParams): PartEntry[] {
-  const current = readPeriodState(p.walletUtxo, scriptHashOf(p.scripts.period));
-  const next = nextPeriodState(current, p.from, p.caps.periodMs, p.payout.lovelace);
-  const remaining = p.walletUtxo.output.amount.map((a) =>
-    a.unit === "lovelace"
-      ? { unit: a.unit, quantity: (lovelaceOf(p.walletUtxo) - p.payout.lovelace).toString() }
-      : a,
-  );
+  const next = continuationOf(p);
   const datum = p.payout.datum;
   return [
     guard.pubKey({ keyHash: p.agentKeyHash }),
@@ -409,8 +445,8 @@ export function mandateSpendParts(p: MandateSpendParams): PartEntry[] {
         }),
     output({
       address: p.walletUtxo.output.address,
-      value: remaining,
-      datum: { type: "inline", data: walletDatumToData(mandateDatum(p.scripts, next)) },
+      value: { lovelace: next.lovelace, [next.nftUnit]: 1n },
+      datum: { type: "inline", data: next.datum },
     }),
   ];
 }
@@ -427,10 +463,11 @@ export type LockOrderParams = Omit<MandateSpendParams, "payout"> & {
 /**
  * Lock an order from the wallet: pay `lovelace` into the settlement script
  * with an inline `Order` datum (spec/settlement.md › Lock (Order)). Refuses,
- * before anything is built, what the wallet's scripts or the relayer would
- * refuse later: a buyer that is not a key address or is the wallet, an amount
- * over the per-purchase cap or over what is left of the period cap, and a
- * window that crosses a period boundary.
+ * before anything is built, what the wallet's scripts, the ledger or the
+ * relayer would refuse later: a buyer that is not a key address (the wallet
+ * included), an amount over the per-purchase cap or over what is left of the
+ * period cap, a window that crosses a period boundary, and a lock that would
+ * leave less than `WALLET_MIN_LOVELACE` in the wallet.
  */
 export function lockOrderParts(p: LockOrderParams): PartEntry[] {
   if (p.lovelace <= 0n) throw new Error("Lock a positive amount");
@@ -440,8 +477,12 @@ export function lockOrderParts(p: LockOrderParams): PartEntry[] {
   if (p.from >= p.until || periodEnd(p.from, p.caps.periodMs) < p.until) {
     throw new Error("The validity window must sit inside one period");
   }
-  if (p.order.buyer === p.walletUtxo.output.address) {
-    throw new Error("The buyer must not be the mandate wallet");
+  const spendable = lovelaceOf(p.walletUtxo) - WALLET_MIN_LOVELACE;
+  if (p.lovelace > spendable) {
+    throw new Error(
+      `The wallet can't cover the lock: it can spend ${spendable < 0n ? 0n : spendable} lovelace ` +
+        `and must keep ${WALLET_MIN_LOVELACE}`,
+    );
   }
   const current = readPeriodState(p.walletUtxo, scriptHashOf(p.scripts.period));
   const { left } = periodBudget(current, p.from, p.caps);

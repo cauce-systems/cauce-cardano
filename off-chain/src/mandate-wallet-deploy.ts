@@ -11,7 +11,9 @@ import {
   walletMintParts,
 } from "@contracts-library/meshjs";
 import {
+  type Data,
   deserializeAddress,
+  deserializeDatum,
   type MeshWallet,
   type NetworkInput,
   output,
@@ -19,6 +21,7 @@ import {
   type PlutusScript,
   resolveScriptHash,
   resolveTxHash,
+  serializeData,
   TxBuilder,
   type UTxO,
 } from "@meshsdk/core";
@@ -26,7 +29,9 @@ import {
 import { DEFAULT_APPLY_DELAY_MS } from "./settings-deploy.js";
 import type { ChainProvider } from "./node.js";
 import {
+  continuationOf,
   initialMandateDatum,
+  lovelaceOf,
   lockOrderParts,
   lockWindow,
   type MandateCaps,
@@ -34,6 +39,7 @@ import {
   mandateScripts,
   MANDATE_TOKEN_NAME_HEX,
   type OrderDatum,
+  orderDatumToData,
   paymentCredentialOf,
   scriptList,
 } from "./mandate-wallet.js";
@@ -133,10 +139,6 @@ export async function waitForOutput(
     if (Date.now() > deadline) throw new Error(`No output of ${txHash} at ${address} yet`);
     await sleep(1_000);
   }
-}
-
-function lovelaceOf(u: UTxO): bigint {
-  return BigInt(u.output.amount.find((a) => a.unit === "lovelace")?.quantity ?? "0");
 }
 
 /** The owner's largest ADA-only UTxO, to seed a one-shot mint. */
@@ -315,7 +317,7 @@ export async function nextLockWindow(
 /**
  * Lock an order from the mandate wallet: pay `lovelace` into the settlement
  * script with an inline `Order` datum. The agent signs and pays the fee.
- * Returns once submitted, with the new wallet UTxO once it lands.
+ * Returns once the lock has landed and has been checked (see `checkLock`).
  */
 export async function lockOrderFromMandate(options: {
   wallet: MandateWallet;
@@ -329,34 +331,92 @@ export async function lockOrderFromMandate(options: {
   const { wallet, provider } = options;
   const { from, until, waitedMs } = await nextLockWindow(wallet.caps.periodMs);
   const { walletUtxo, settingsUtxo } = await fetchMandate(provider, wallet);
-  const stats = await submitParts({
-    parts: lockOrderParts({
-      walletScript: wallet.walletScript,
-      walletUtxo,
-      walletSettingsUtxo: settingsUtxo,
-      scripts: wallet.scripts,
-      caps: wallet.caps,
-      agentKeyHash: wallet.agentKeyHash,
-      settlementAddress: options.settlementAddress,
-      order: options.order,
-      lovelace: options.lovelace,
-      from,
-      until,
-    }),
-    payer: options.agent,
-    provider,
-    network: options.network,
+  const params = {
+    walletScript: wallet.walletScript,
+    walletUtxo,
+    walletSettingsUtxo: settingsUtxo,
+    scripts: wallet.scripts,
+    caps: wallet.caps,
+    agentKeyHash: wallet.agentKeyHash,
+    from,
+    until,
+  };
+  const parts = lockOrderParts({
+    ...params,
+    settlementAddress: options.settlementAddress,
+    order: options.order,
+    lovelace: options.lovelace,
   });
+  const orderData = orderDatumToData(options.order);
+  const expected = continuationOf({
+    ...params,
+    payout: { address: options.settlementAddress, lovelace: options.lovelace, datum: orderData },
+  });
+  const stats = await submitParts({ parts, payer: options.agent, provider, network: options.network });
   const landed = await waitForWalletMove(provider, wallet, walletUtxo);
+  await checkLock(provider, {
+    landed,
+    expected,
+    settlementAddress: options.settlementAddress,
+    lovelace: options.lovelace,
+    orderData,
+  });
   return { ...stats, waitedMs, landedTxHash: landed.input.txHash };
+}
+
+/** Whether two inline datums (CBOR hex) hold the same data, whatever the encoding. */
+export function sameData(a: string | undefined, b: string): boolean {
+  if (a === undefined) return false;
+  const json = (cbor: string) =>
+    JSON.stringify(deserializeDatum(cbor), (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+  return json(a) === json(b);
+}
+
+/**
+ * Check that the wallet moved the way our lock said: the new wallet UTxO holds
+ * exactly the lovelace and the NFT we built, with our datum (so our period
+ * state), and the same transaction made a settlement output holding exactly
+ * `lovelace` with our `Order` datum. Throws otherwise, so a move by anything
+ * but our lock never passes for it.
+ */
+export async function checkLock(
+  provider: ChainProvider,
+  c: {
+    landed: UTxO;
+    expected: ReturnType<typeof continuationOf>;
+    settlementAddress: string;
+    lovelace: bigint;
+    orderData: Data;
+  },
+): Promise<void> {
+  const amount = c.landed.output.amount;
+  const exact =
+    amount.length === 2 &&
+    lovelaceOf(c.landed) === c.expected.lovelace &&
+    amount.some((a) => a.unit === c.expected.nftUnit && a.quantity === "1");
+  if (!exact) throw new Error("The new wallet UTxO doesn't hold the value the lock built");
+  if (!sameData(c.landed.output.plutusData, serializeData(c.expected.datum))) {
+    throw new Error("The new wallet UTxO doesn't carry the datum the lock built");
+  }
+  const txHash = c.landed.input.txHash;
+  const locked = (await provider.fetchAddressUTxOs(c.settlementAddress)).filter(
+    (u) =>
+      u.input.txHash === txHash &&
+      u.output.amount.length === 1 &&
+      lovelaceOf(u) === c.lovelace &&
+      sameData(u.output.plutusData, serializeData(c.orderData)),
+  );
+  if (locked.length !== 1) {
+    throw new Error(`Expected one settlement output with our Order in ${txHash}, found ${locked.length}`);
+  }
 }
 
 /**
  * Poll until the wallet UTxO is no longer `spent`, and return the new one.
  * Waits on the wallet's move rather than on a transaction hash: on the yano
- * devnet the indexer files a script spend under another hash than the one
- * MeshJS computes (see the PR for #14), and the move is what the next spend
- * needs anyway.
+ * devnet a lock is filed under another id than the hash of the bytes we
+ * submitted (see the PR for #14; to confirm on preview in #15). Callers check
+ * what the move did (`checkLock`).
  */
 export async function waitForWalletMove(
   provider: ChainProvider,
