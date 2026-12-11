@@ -12,6 +12,11 @@ import { adaToLovelace, Bench } from "./bench.js";
 import { benchConfigFrom } from "./config.js";
 import { explainError } from "./errors.js";
 
+// A bech32 secret key is its prefix, a "1", then data. Matching the prefix alone ("xsk") also
+// matches a random address that happens to contain those three letters, which failed CI once;
+// no address can have "xsk1", because "1" is never in bech32 data.
+const SECRET_KEY = /(xprv|xsk|ed25519e?_sk|root_x?sk)1[02-9ac-hj-np-z]{10}/i;
+
 describe("bench config", () => {
   it("refuses mainnet", () => {
     expect(() => benchConfigFrom({ CARDANO_NETWORK: "mainnet" }, {})).toThrow(/refuses mainnet/);
@@ -124,7 +129,7 @@ describe("the bench never shows its keys", () => {
     const everything = [...bodies, ...logged].join("\n");
     // No run of three mnemonic words in a row, no xprv, no 64-hex seed.
     for (let i = 0; i + 3 <= words.length; i++) expect(everything).not.toContain(words.slice(i, i + 3).join(" "));
-    expect(everything).not.toMatch(/xprv|xsk|ed25519_sk|root_x?sk/i);
+    expect(everything).not.toMatch(SECRET_KEY);
     // Nor the agent's voucher key (derived from the mnemonic).
     const agentSeed = createHmac("sha256", words.join(" ")).update("cauce-bench/agent-voucher-key").digest("hex");
     expect(everything).not.toContain(agentSeed);
@@ -211,5 +216,17 @@ describe("starting up", () => {
     const state = await bench.state();
     expect((state.status as { archived: string }).archived).toMatch(/another MNEMONIC/);
     spy.mockRestore();
+  });
+});
+
+describe("the secret-key check", () => {
+  it("catches real secret key encodings", () => {
+    for (const secret of ["xprv1qpzry9x8gf2tvdw0s3jn54khce6mua7l", "root_xsk1qpzry9x8gf2tvdw0s3jn54", "ed25519_sk1qpzry9x8gf2tvdw0s3jn54", "ed25519e_sk1qpzry9x8gf2tvdw0s3jn54"]) {
+      expect(secret).toMatch(SECRET_KEY);
+    }
+  });
+  it("does not fire on an address that contains the letters xsk", () => {
+    expect("addr_test1qav6yv295q7g00dyrmj3p4hs2q5gnx02wfhssetx2xskwnz6u7jw757ctsap8q6m").not.toMatch(SECRET_KEY);
+    expect("stake_test1uxskwnz6u7jw757ctsap8q6mqpzry9x8gf2tvdw0s3jn54").not.toMatch(SECRET_KEY);
   });
 });
