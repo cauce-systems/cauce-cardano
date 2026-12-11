@@ -26,6 +26,7 @@ import {
   type TxResult,
 } from "./cauce-deploy.js";
 import { hasBundledBlueprint } from "./contract.js";
+import { launchMandateWallet, lockOrderFromMandate } from "./mandate-wallet-deploy.js";
 import { feeOf, lovelaceOf, type OrderDatum, orderLockLovelace } from "./mandate-wallet.js";
 import { type ChainEnv, createProvider, type ChainProvider, resolveNetwork } from "./node.js";
 import { type CauceDeployment, MIN_TREASURY_PAYOUT, SHARE_TOKEN_NAME_HEX } from "./pool.js";
@@ -155,6 +156,57 @@ describe.runIf(onDevnet).sequential("settlement and pool builders on the devnet"
     expect(payout?.cauceFee).toBe(feeOf(5n * ADA, LAUNCH_SETTINGS.cauceFeeBps));
     expect(lovelaceOf(payout!.utxo)).toBe(lovelace);
   }, 240_000);
+
+  it("the agent buys from its mandate wallet and the relayer releases the order", async () => {
+    // The demo's buy: the agent signs, the money comes out of the mandate
+    // wallet the owner funded, the Order names the owner as buyer.
+    const agent = await wallet("10");
+    // After the launch every owner UTxO carries share tokens; the wallet's
+    // one-shot mint needs an ADA-only seed. A faucet top-up is one.
+    const faucet = provider as unknown as { addressTopup(a: string, ada: string): Promise<unknown> };
+    const seedsBefore = (await provider.fetchAddressUTxOs(ownerAddress)).length;
+    await faucet.addressTopup(ownerAddress, "30");
+    for (let i = 0; i < 30 && (await provider.fetchAddressUTxOs(ownerAddress)).length === seedsBefore; i++) await sleep(1_000);
+    await sleep(11_000); // the owner wallet's UTxO cache
+    const { wallet: mandate } = await launchMandateWallet({
+      owner,
+      agentAddress: await agent.getChangeAddress(),
+      provider,
+      network,
+      networkId: 0,
+      // A long period: a lock waits for the next one only in the last ~30 s of the hour.
+      caps: { perPurchaseMax: 10n * ADA, periodMax: 50n * ADA, periodMs: 60 * 60_000 },
+      settlementHash: deployment.settlementHash,
+      fund: 20n * ADA,
+    });
+    const o = order(4n * ADA, 10 * 60_000);
+    const lovelace = orderLockLovelace(o.price, LAUNCH_SETTINGS.poolFeeBps, LAUNCH_SETTINGS.cauceFeeBps);
+    const ownerBefore = await balanceOf(provider, ownerAddress);
+    const bought = await lockOrderFromMandate({
+      wallet: mandate,
+      agent,
+      provider,
+      network,
+      settlementAddress: deployment.settlementAddress,
+      order: o,
+      lovelace,
+    });
+    console.log(`[cauce] buy from the mandate wallet: ${bought.landedTxHash}, ${bought.size} bytes, fee ${bought.fee}`);
+    expect(await balanceOf(provider, mandate.walletAddress)).toBe(20n * ADA - lovelace);
+    // The agent paid the fee; the owner's own UTxOs didn't move.
+    expect(await balanceOf(provider, ownerAddress)).toBe(ownerBefore);
+    const { orders } = await fetchSettlement(provider, deployment);
+    const mine = orders.find((x) => x.utxo.input.txHash === bought.landedTxHash);
+    expect(mine?.order).toEqual(o);
+    expect(mine?.lovelace).toBe(lovelace);
+
+    const tx = await releaseOrder({ chain, deployment, relayer, order: mine!.utxo.input, baseTxHash: randomBytes(32).toString("hex") });
+    report("release (mandate buy)", tx);
+    const pool = await fetchPool(provider, deployment);
+    const payout = pool.payouts.find((p) => p.utxo.input.txHash === tx.txHash);
+    expect(payout?.cauceFee).toBe(feeOf(4n * ADA, LAUNCH_SETTINGS.cauceFeeBps));
+    expect(lovelaceOf(payout!.utxo)).toBe(lovelace);
+  }, 300_000);
 
   it("only the relayer can release: the buyer's own release fails on-chain", async () => {
     const o = order(2n * ADA, 10 * 60_000);
