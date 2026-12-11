@@ -327,9 +327,11 @@ export async function lockOrderFromMandate(options: {
   settlementAddress: string;
   order: OrderDatum;
   lovelace: bigint;
+  /** Validity window options (see `lockWindow`). A shorter `ttlMs` suits a chain with a short time horizon. */
+  window?: Parameters<typeof lockWindow>[2];
 }): Promise<TxStats & { waitedMs: number; landedTxHash: string }> {
   const { wallet, provider } = options;
-  const { from, until, waitedMs } = await nextLockWindow(wallet.caps.periodMs);
+  const { from, until, waitedMs } = await nextLockWindow(wallet.caps.periodMs, options.window);
   const { walletUtxo, settingsUtxo } = await fetchMandate(provider, wallet);
   const params = {
     walletScript: wallet.walletScript,

@@ -21,6 +21,8 @@ export type LedgerEntry = {
   /** The order UTxO this entry acted on, `txHash#index`. */
   utxo: string;
   baseTxHash?: string;
+  /** What the paid API answered (text, cut to RESPONSE_LIMIT): the buyer's purchase. Kept once paid. */
+  response?: string;
   cardanoTxHash?: string;
   note?: string;
   updatedAt: number;
@@ -60,6 +62,9 @@ export class FileLedger extends MemoryLedger {
     renameSync(tmp, this.path);
   }
 }
+
+/** Characters of an API response kept in the ledger. */
+export const RESPONSE_LIMIT = 16_384;
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
