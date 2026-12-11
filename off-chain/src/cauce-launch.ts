@@ -406,7 +406,10 @@ export async function deployCauce(options: {
       done("deposit", tx.txHash);
     }
   }
-  if (Object.keys(inflight).length === 0) delete record.inflight;
+  if (Object.keys(inflight).length === 0) {
+    delete record.inflight;
+    save();
+  }
   return record;
 }
 

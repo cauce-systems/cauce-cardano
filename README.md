@@ -152,11 +152,11 @@ what the protocol is specified to do:
 | `settlement` validator: orders (Release, Refund, Cancel) | Pending | #9 |
 | `settlement` validator: tabs (Claim, Close) | Pending | #10 |
 | `pool` and `share`: deposit, redeem, rebalance, treasury payout | Pending | #11 |
-| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. Not on preprod yet | #12 |
+| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
 | Aiken tests for every validator path | Pending | #13 |
 | Agent mandate wallet (ContractsLibrary) | Pending | #14 |
 | Devnet end-to-end tests of the full flow | Pending | #15 |
-| Validators deployed on preprod | Pending | #16 |
+| Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 |
 | Relayer paying on Base and reporting back on Cardano | Pending | #17 |
 | Test x402 API on Base Sepolia | Pending | #18 |
 | MCP server so Claude can search, quote and buy | Pending | #19 |
@@ -250,9 +250,9 @@ The code also accepts `preview` and `mainnet`; Demeter API keys are per
 network.
 
 How each component picks its chain provider follows from which keys are set,
-never from hand wiring (golden rule 3 in [`AGENTS.md`](AGENTS.md)). Today
-this only selects the provider: nothing reads from or submits to preprod yet
-(#20, #44, #46).
+never from hand wiring (golden rule 3 in [`AGENTS.md`](AGENTS.md)). The
+off-chain deploy (`deploy-cauce`, #16) submits to preprod through Demeter;
+the dashboard's preprod adapters are still pending (#44, #46).
 
 | Component | Local devnet running (`INDEXER_URL` set in `.env`) | No local devnet |
 |---|---|---|
@@ -298,16 +298,44 @@ devnet stopped) gave `settings_policy`
 
 ## Deployed scripts (preprod)
 
-> **Placeholder: not deployed yet (#16).** The validators are deployed once
-> #9, #10 and #11 land. This table will then list each script address and
-> policy ID with a preprod explorer link.
+One Cauce instance, deployed on 2026-12-11 with
+`just -f off-chain/Justfile deploy-cauce <relayer_key_hash>` (#16). The full
+record, with the parameters every script was built from, is
+[`off-chain/deployments/preprod.json`](off-chain/deployments/preprod.json).
+It is also the relayer's `RELAYER_CONFIG`.
 
 | Script | Purpose | Address or policy ID |
 |---|---|---|
-| `settlement` | Orders and tabs | _TBD (#16)_ |
-| `pool` | Pool state and Cardano balance | _TBD (#16)_ |
-| `share` | Pool NFT and share tokens (policy ID) | _TBD (#16)_ |
-| Settings instance | Fees and caps (`settings_policy`, plus launch tx) | _TBD (#16)_ |
+| `settlement` | Orders and tabs | [`addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u`](https://preprod.cardanoscan.io/address/addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u) (script hash `ce09167f1d4d13c4fb39d4b179fc796f4328187d110588809c9ca5e8`) |
+| `pool` | Pool state and Cardano balance | [`addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq`](https://preprod.cardanoscan.io/address/addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq) (script hash `77d362fe0ad1fda5c4a6cb773161fc8e94ee943b689de1d4d41736e4`) |
+| `share` | Pool NFT and share tokens (policy ID) | [`41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a`](https://preprod.cardanoscan.io/tokenPolicy/41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a) |
+| Settings instance | Fees and caps (`settings_policy`) | [`37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d`](https://preprod.cardanoscan.io/tokenPolicy/37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d) |
+
+| Transaction | What it proves | Tx |
+|---|---|---|
+| settings | Settings: mint the NFT and lock the launch values | [`0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b`](https://preprod.cardanoscan.io/transaction/0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b) |
+| launch | share: mint the pool NFT and the first shares; pool: first state | [`d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7`](https://preprod.cardanoscan.io/transaction/d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7) |
+| lock | settlement: an order locked (paid in) | [`de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04`](https://preprod.cardanoscan.io/transaction/de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04) |
+| refund | settlement: the order spent by Refund after its deadline | [`0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7`](https://preprod.cardanoscan.io/transaction/0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7) |
+| deposit | pool: spent by Deposit; share: minted for the deposit | [`02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4`](https://preprod.cardanoscan.io/transaction/02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4) |
+
+Each validator ran at least once: `share` minted at launch and at the
+deposit, `pool` was spent by the deposit, and `settlement` was paid into by
+the lock and spent by the refund.
+
+To check the record against the current blueprint and print this table
+again:
+
+```bash
+just -f off-chain/Justfile check-cauce
+```
+
+If the blueprint changes, these addresses no longer match it: `check-cauce`
+fails, and the instance has to be deployed again.
+
+The relayer key and the treasury are the deployer's own test wallet, and
+the relayer must sign with that key. The scripts' addresses depend on the
+relayer key, so changing it means deploying again.
 
 ## Repository layout
 
