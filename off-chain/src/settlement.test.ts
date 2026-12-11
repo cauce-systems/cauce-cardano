@@ -1,3 +1,4 @@
+import { POINTS_OUTPUT_LOVELACE, POINTS_TOKEN_NAME_HEX, pointsUnit } from "./points.js";
 import {
   type Data,
   deserializeDatum,
@@ -12,7 +13,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { hasBundledBlueprint } from "./contract.js";
-import { feeOf, orderDatumToData, type OrderDatum } from "./mandate-wallet.js";
+import { feeOf, orderDatumToData, type OrderDatum, orderLockLovelace } from "./mandate-wallet.js";
 import { cauceDeployment } from "./pool.js";
 import { LAUNCH_SETTINGS } from "./settings.js";
 import {
@@ -334,5 +335,68 @@ describe("tabs", () => {
       { address: BUYER, lovelace: 23_000_000n, datum: serializeData(payoutTag(clean.utxo.input, 0n)) },
     ]);
     expect(() => closeParts({ deployment: DEPLOYMENT, tab: clean, now: NOW })).toThrow(/Too early/);
+  });
+});
+
+describe("points (#30)", () => {
+  const UNIT = pointsUnit(SETTLEMENT_HASH);
+  const withPoints = (points: bigint, lovelace: bigint): OrderUtxo => {
+    const u = utxo("0b", 0, SETTLEMENT, lovelace, orderDatumToData(ORDER));
+    u.output.amount.push({ unit: UNIT, quantity: points.toString() });
+    return { utxo: u, order: ORDER, lovelace };
+  };
+  const release = (order: OrderUtxo, earn?: boolean) =>
+    releaseParts({
+      deployment: DEPLOYMENT,
+      order,
+      settingsUtxo: SETTINGS_UTXO,
+      settings: LAUNCH_SETTINGS,
+      baseTxHash: "ba".repeat(32),
+      now: NOW,
+      earn,
+    });
+  const mints = (parts: unknown[]) =>
+    ((parts as unknown[]).flat(2) as { kind?: string; assets?: Record<string, string> }[])
+      .filter((p) => p?.kind === "mint")
+      .map((p) => p.assets);
+
+  it("locks with points: the discount comes off Cauce's fee only, and the points ride in the order", () => {
+    // 10 points take 0.05 ADA off the 0.1 ADA fee.
+    const least = orderLockLovelace(10_000_000n, 100n, 100n, 10n);
+    expect(least).toBe(10_200_000n - 50_000n);
+    const lock = (lovelace: bigint, points: bigint) =>
+      lockParts({ settlementAddress: SETTLEMENT, settlementHash: SETTLEMENT_HASH, order: ORDER, lovelace, points, settings: LAUNCH_SETTINGS, now: NOW });
+    expect(outputsOf(lock(least, 10n))).toEqual([
+      { address: SETTLEMENT, lovelace: least, datum: serializeData(orderDatumToData(ORDER)) },
+    ]);
+    expect(JSON.stringify(lock(least, 10n), (_k, v) => (typeof v === "bigint" ? v.toString() : v))).toContain(POINTS_TOKEN_NAME_HEX);
+    expect(() => lock(least - 1n, 10n)).toThrow(/points' discount/);
+    // Never below price plus the pool's fee.
+    expect(orderLockLovelace(10_000_000n, 100n, 100n, 1_000n)).toBe(10_100_000n);
+    expect(() => lock(least, -1n)).toThrow(/negative/);
+    // 20 points cancel the 0.1 ADA fee; a 21st would be burned for nothing.
+    expect(() => lock(10_100_000n, 21n)).toThrow(/more than this order can use/);
+    expect(outputsOf(lock(10_100_000n, 20n))).toHaveLength(1);
+  });
+
+  it.runIf(spends)("releases an order holding points: discounted tag, points burned, not sent to the pool", () => {
+    const order = withPoints(10n, 10_150_000n);
+    const parts = release(order, true);
+    expect(outputsOf(parts)).toEqual([
+      { address: POOL, lovelace: 10_150_000n, datum: serializeData(payoutTag(order.utxo.input, 50_000n)) },
+    ]);
+    expect(mints(parts)).toEqual([{ [POINTS_TOKEN_NAME_HEX]: "-10" }]);
+    expect(() => release(withPoints(10n, 10_149_999n))).toThrow(/less than price plus fees/);
+  });
+
+  it.runIf(spends)("earns points to the buyer only when asked, and never on an order holding points", () => {
+    const earning = release(ORDER_UTXO, true);
+    expect(mints(earning)).toEqual([{ [POINTS_TOKEN_NAME_HEX]: "10" }]);
+    expect(outputsOf(earning).map((o) => [o.address, o.lovelace])).toEqual([
+      [POOL, 10_200_000n],
+      [BUYER, POINTS_OUTPUT_LOVELACE],
+    ]);
+    expect(mints(release(ORDER_UTXO))).toEqual([]);
+    expect(mints(release(ORDER_UTXO, false))).toEqual([]);
   });
 });

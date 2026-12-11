@@ -138,6 +138,18 @@ pub const tab_reserve: Int = 3_000_000
 /// The least lovelace a payout output carries (min-UTxO with margin).
 pub const fee_envelope: Int = 1_500_000
 
+// -------------------------------- Points --------------------------------------
+
+/// Asset name of Cauce's loyalty points, under the settlement script hash
+/// (the script's `mint` handler). See spec/settlement.md › Points.
+pub const points_token_name: AssetName = "points"
+
+/// A release earns `price / lovelace_per_point` points: 1 per whole ADA.
+pub const lovelace_per_point: Int = 1_000_000
+
+/// Each point in an order takes this much lovelace off Cauce's fee.
+pub const point_discount: Int = 5_000
+
 // --------------------------------- Pool ---------------------------------------
 
 /// Asset name of the pool's state NFT, under the `share` policy.

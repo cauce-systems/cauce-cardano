@@ -2,6 +2,7 @@ import { chain, configError, PROVIDER_LABEL } from "./env";
 import { DesignPage } from "./screens/DesignPage";
 import { OverviewPage } from "./screens/OverviewPage";
 import { PoolPage } from "./screens/pool/PoolPage";
+import { PointsPage } from "./screens/points/PointsPage";
 import { ProvidersPage } from "./screens/providers/ProvidersPage";
 import { poolSource } from "./pool";
 import { WalletProvider } from "./wallet/WalletProvider";
@@ -10,6 +11,7 @@ import {
   Badge,
   DashboardIcon,
   Notice,
+  PointsIcon,
   PoolIcon,
   ProvidersIcon,
   ToastProvider,
@@ -21,6 +23,7 @@ const NAV: readonly NavItem[] = [
   { href: "#/", label: "Overview", icon: DashboardIcon },
   { href: "#/pool", label: "Pool", icon: PoolIcon },
   { href: "#/providers", label: "API providers", icon: ProvidersIcon },
+  { href: "#/points", label: "Loyalty points", icon: PointsIcon },
 ];
 
 function Screen({ route }: { route: string }) {
@@ -29,6 +32,8 @@ function Screen({ route }: { route: string }) {
       return <PoolPage />;
     case "#/providers":
       return <ProvidersPage />;
+    case "#/points":
+      return <PointsPage />;
     case "#/design":
       return <DesignPage />;
     default:

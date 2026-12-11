@@ -12,3 +12,4 @@ export * from "./voucher.js";
 export * from "./mandate-wallet.js";
 export * from "./settlement.js";
 export * from "./pool.js";
+export * from "./points.js";

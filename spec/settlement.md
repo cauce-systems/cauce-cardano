@@ -17,6 +17,10 @@ Cauce. It has two modes, picked by the datum:
   it is a provider, the fee stays in the tab and moves to the pool when the
   tab closes. After expiry, the owner recovers what was not claimed.
 
+The same script also mints Cauce's **loyalty points** (#30): a buyer earns
+points on each released order and can spend them on a later order to pay less
+of Cauce's fee (see [Points](#points)).
+
 Fees and caps come from the protocol's **Settings instance** (see
 [Settings](#settings)). The relayer's key and the pool's address are validator
 parameters.
@@ -25,7 +29,7 @@ parameters.
 
 | Actor | Role |
 |---|---|
-| Buyer | Locks an `Order`. Usually funded from the agent's mandate wallet. Gets the refund, so it must be a **key address** (see [Trust assumptions](#trust-assumptions)). |
+| Buyer | Locks an `Order`. Usually funded from the agent's mandate wallet. Gets the refund, so it must be a **key address** (see [Trust assumptions](#trust-assumptions)). Earns points on a release, and may put points in an order to pay less of Cauce's fee. |
 | Owner | Opens and funds a `Tab`. Gets the unclaimed balance back, so it must be a key address too. |
 | Agent | Holds the ed25519 key named in a tab. Signs vouchers off-chain. Never needs to submit a transaction. |
 | Payee | Receives tab payouts: an API provider (a key address), or the pool for tabs paid to the relayer. |
@@ -39,7 +43,11 @@ parameters.
   (decision D1, evidence in #6: the smart wallet can only cap lovelace).
   "Amount" below always means lovelace. Other assets that end up in a UTxO
   travel with its value but are never counted.
-- No tokens are minted by this contract.
+- **Points.** The script mints one token, asset name `"points"` (hex
+  `706f696e7473`) under its own hash as policy id: the settlement script hash
+  is also the points policy (an Aiken multivalidator, a `spend` and a `mint`
+  handler in one script). Points are fungible and carry no ADA value of their
+  own. See [Points](#points).
 
 ## Parameters
 
@@ -238,6 +246,43 @@ script hash, payee, `tab_id` and amount, with the exact message bytes and the
 signature) is hard-coded in `on-chain/lib/cauce/tab_test.ak` too. The check is
 `verify_ed25519_signature(agent_vkey, message, signature)`.
 
+## Points
+
+Constants, fixed in the script (changing them needs a new version):
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `points_token_name` | `"points"` | The only asset name the policy mints. |
+| `lovelace_per_point` | `1_000_000` | A release earns `price / lovelace_per_point` points, rounded down: 1 point per whole ADA of the order's price. |
+| `point_discount` | `5_000` | Each point in an order takes 0.005 ADA off Cauce's fee on its release: half of a 1% fee back on what earned it. |
+
+**Earning.** A `Release` may mint, in the same transaction,
+`earned(price) = price / lovelace_per_point` points to the order's `buyer`.
+Points are minted only alongside a release, so they only exist for purchases
+the relayer settled. Whether a release mints them is the relayer's choice:
+the points need their own output to the buyer, about 1.2 ADA of minimum UTxO
+that the relayer pays and the buyer keeps. The relayer mints them only when
+the order's price is at least `POINTS_MIN_PRICE` (off-chain, 10 ADA at
+launch) and the order holds no points.
+
+**Spending.** The buyer puts `p` points in the order's value when locking it.
+On release:
+
+- `discount = min(p * point_discount, fee(price, cauce_fee_bps))`;
+- Cauce's fee becomes `cauce_fee = fee(price, cauce_fee_bps) - discount`, so
+  the order must hold `price + pool_fee + cauce_fee` and the tag says
+  `cauce_fee`;
+- the transaction burns at least `p` points (the mint field's `"points"`
+  quantity is `<= -p`), and the pool's output must cover the order's value
+  **except** its points.
+
+Only Cauce's fee is discounted. The pool's fee belongs to the shareholders
+and never changes. Points above what the fee can absorb are burned for
+nothing, so the lock builder puts in at most
+`ceil(fee(price, cauce_fee_bps) / point_discount)`. A release that burns
+points can't also earn them (the net mint is negative). A refund or a cancel
+returns the points to the buyer with the rest of the order.
+
 ## Validator rules
 
 Shared notation:
@@ -277,11 +322,16 @@ transaction.
 3. `length(base_tx_hash) == 32`.
 4. Settings read and checked as above.
 5. `0 < price <= max_order_price`.
-6. With `pool_fee = fee(price, pool_fee_bps)` and
-   `cauce_fee = fee(price, cauce_fee_bps)`:
+6. With `p` the `"points"` in `own` under the settlement hash,
+   `pool_fee = fee(price, pool_fee_bps)`,
+   `discount = min(p * point_discount, fee(price, cauce_fee_bps))` and
+   `cauce_fee = fee(price, cauce_fee_bps) - discount`:
    `v_in >= price + pool_fee + cauce_fee`.
 7. There is an output to `pool_address`, tagged with exactly
-   `tag(o, cauce_fee)`, whose value is at least the whole value of `own`.
+   `tag(o, cauce_fee)`, whose value is at least the whole value of `own`
+   without its points.
+8. When `p > 0`, the transaction's mint field holds at most `-p` `"points"`
+   under the settlement hash: the order's points are burned.
 
 The pool gets everything: the price it already paid outside Cardano, its fee,
 Cauce's fee (marked by the tag so the pool holds it apart), any overpayment
@@ -307,6 +357,27 @@ The relayer cancels an order it won't pay (the purchase failed on Base, the
 quote expired), so the buyer doesn't wait for the deadline (decision D3, #22).
 No time check: after the deadline `Refund` gives the same result. Like
 `Refund`, it can only pay the buyer.
+
+### `mint` (points)
+
+The policy id is the settlement script hash. The redeemer is ignored. Let
+`q` be the mint field's quantity under the policy.
+
+1. The mint field holds no asset name under the policy other than
+   `"points"`.
+2. When `q < 0` (a burn): nothing else. Anyone may burn points they hold.
+3. When `q > 0` (earning):
+   1. The transaction spends exactly one input whose payment credential is
+      the settlement script (Rule S0), with an inline `Order` datum.
+   2. Its redeemer is `Release`. The spend handler runs on the same input,
+      so every `Release` rule holds too, the relayer's signature included.
+   3. `q == price / lovelace_per_point`, which is `> 0`.
+   4. There is an output to `buyer` (same payment and stake credential)
+      holding at least `q` points.
+4. `q == 0` with no asset under the policy means the handler doesn't run.
+
+Nobody but the relayer can earn points, and only `earned(price)` per
+released order, once: the order is spent by the release.
 
 ### `Claim` (Tab)
 
@@ -382,7 +453,7 @@ No Settings read: the fee was fixed when each claim happened.
 | | |
 |---|---|
 | Inputs | The buyer's UTxOs (in the demo, the mandate wallet's). |
-| Outputs | One UTxO at `settlement` with an `Order` inline datum and at least `price + fee(price, pool_fee_bps) + fee(price, cauce_fee_bps)` lovelace. |
+| Outputs | One UTxO at `settlement` with an `Order` inline datum and at least `price + fee(price, pool_fee_bps) + fee(price, cauce_fee_bps)` lovelace, or, with `p` points in it, that minus the discount (see [Points](#points)). |
 | Validation | None on-chain: nothing is spent from the script. The relayer checks the datum (including that `buyer` is a key address), the value, the quote behind `order_hash` and the deadline before it pays. |
 
 When the buyer pays from the mandate wallet (A-06, #14), the lock is built
@@ -437,7 +508,8 @@ The mandate wallet as built (`off-chain/src/mandate-wallet.ts`, #7, #14):
 |---|---|
 | Inputs | The Order UTxO, redeemer `Release { base_tx_hash }`. Fee and collateral inputs from the relayer. |
 | Reference inputs | The Settings UTxO. |
-| Outputs | The whole order to `pool_address`, `tag(o, cauce_fee)`. |
+| Outputs | The whole order except its points to `pool_address`, `tag(o, cauce_fee)` (discounted when the order holds points). When the relayer grants points: `earned(price)` points to `buyer`, with the minimum ADA from the relayer. |
+| Mint | Either `+earned(price)` `"points"` (earning) or `-p` (the order's points burned), never both. Nothing when neither applies. |
 | Validity | Upper bound `<= deadline`. |
 | Signers | `relayer`. |
 
@@ -503,10 +575,10 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 
 | ID | Invariant | Test |
 |---|---|---|
-| INV-1 | An order's value leaves only to `pool_address` on a release, or to `buyer` on a refund or a cancel. | `inv_1_order_funds_only_to_pool_or_buyer` |
+| INV-1 | An order's value leaves only to `pool_address` on a release (its points are burned, INV-21), or to `buyer` on a refund or a cancel. | `inv_1_order_funds_only_to_pool_or_buyer` |
 | INV-2 | `Release` needs the `relayer` signature on the transaction and a 32-byte Base tx hash. Another signer, or a hash of another length, fails. | `inv_2_release_requires_relayer` |
 | INV-3 | `Release` only before `deadline`, `Refund` only after it. An unbounded range fails both. | `inv_3_release_before_refund_after_deadline` |
-| INV-4 | On release, the pool gets the whole order value, tagged with exactly `cauce_fee = fee(price, cauce_fee_bps)`. A lower or higher `cauce_fee` in the tag, or less value, fails. | `inv_4_release_pays_pool_and_tags_cauce_fee` |
+| INV-4 | On release, the pool gets the whole order value except its points, tagged with exactly `cauce_fee = fee(price, cauce_fee_bps)` (less the points' discount, INV-20). A lower or higher `cauce_fee` in the tag, or less value, fails. | `inv_4_release_pays_pool_and_tags_cauce_fee` |
 | INV-5 | An order above `max_order_price`, or locking less than price plus both fees, can't be released. | `inv_5_release_respects_cap_and_fees` |
 | INV-6 | A claim pays only on a voucher signed by `agent_vkey` whose cumulative amount is greater than `claimed`. A replayed or lower voucher, or one signed by another key, fails. | `inv_6_claim_requires_newer_voucher` |
 | INV-7 | After a claim the tab still holds `tab_reserve + fees`. A voucher above what the tab can cover fails. | `inv_7_claim_never_exceeds_balance` |
@@ -520,6 +592,10 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | One `fail` test per case in `validators/settlement.ak`, e.g. `inv_15_refund_on_a_tab_fails` (a failure is an error, so cases can't share one test) |
 | INV-16 | A claim to a payee that is neither a key address nor `pool_address` fails. | `inv_16_claim_payee_must_be_key_or_pool` |
 | INV-17 | A tab with negative `claimed` or `fees`, or with `fees` above what it holds beyond `tab_reserve`, can't be claimed, and `Close` returns all of it to the owner. | `inv_17_negative_tab_fields_go_to_owner` |
+| INV-18 | Points are minted only by a transaction that releases one order, exactly `price / lovelace_per_point` of them, to the order's `buyer`. Minting without a settlement input, with a `Refund` or `Cancel`, on a `Tab`, more or fewer points, to another address, or another asset name, fails. | `inv_18_points_only_on_release_to_buyer` |
+| INV-19 | Anyone may burn points. | `inv_19_anyone_burns_points` |
+| INV-20 | An order holding `p` points releases with Cauce's fee lowered by exactly `min(p * point_discount, fee(price, cauce_fee_bps))`, never below 0, the pool's fee unchanged. A tag or a lock that doesn't match the discounted fee fails. | `inv_20_points_discount_cauce_fee_only` |
+| INV-21 | An order's points are burned on its release: a release that doesn't burn at least `p` points fails, and so does one that also mints. | `inv_21_release_burns_the_orders_points` |
 
 ## Trust assumptions
 
@@ -568,6 +644,18 @@ guarantee:
   minimum UTxO above `tab_reserve`, so claims could fail at the ledger after
   the payee has served. The payee refuses tabs whose value isn't lovelace
   only, and checks `claimed == fees == 0` on a new tab.
+- **The relayer decides who earns points.** It can skip the points on any
+  release (it pays their minimum ADA), but it can't mint more than
+  `earned(price)` or mint them to anyone but the buyer. The leaderboard counts
+  what was minted, so it reflects the relayer's choices too.
+- **Points can be bought and sold.** They are ordinary tokens: whoever holds
+  them gets the discount. Their worth is capped at `point_discount` each, and
+  only against Cauce's fee.
+- **Orders from the mandate wallet don't carry points.** The wallet pays
+  lovelace only, and other tokens in it leave with the next spend into the
+  agent's change (see Lock (Order)). Points earned on those orders go to the
+  owner (the order's `buyer`), who can spend them on an order it locks
+  itself.
 - **The Settings administrator is trusted.** Whoever controls our Settings
   instance can change fees (up to 3% each) and caps after the apply delay.
   A cap lowered after the relayer paid an order makes that order
@@ -599,4 +687,6 @@ guarantee:
   `off-chain/src/cauce-deploy.ts`. Vouchers are signed by
   `off-chain/src/voucher-sign.ts`. The lock from the mandate wallet is in
   `off-chain/src/mandate-wallet.ts`.
-- Compiled validator: `blueprint/plutus.json`, title `settlement.settlement.spend`.
+- Compiled validator: `blueprint/plutus.json`, titles
+  `settlement.settlement.spend` and `settlement.settlement.mint` (one script,
+  one hash). The points rules are in `on-chain/lib/cauce/points.ak`.

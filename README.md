@@ -54,6 +54,12 @@ Three Cardano validators carry the protocol:
     to the pool when the tab closes (when the payee is the pool itself, it
     travels with the payout). After expiry anyone can close the tab: the
     owner gets back what was not claimed, less Cauce's accrued fees.
+  - **Loyalty points** (mint, same script). A release of an order of 10 ADA
+    or more mints the buyer 1 point per whole ADA, in the release itself: the
+    policy is the settlement script, so points only exist for purchases the
+    relayer settled. A buyer who puts points in a later order pays 0.005 ADA
+    less of Cauce's fee per point (up to the whole fee), and the points are
+    burned. The dashboard's **Loyalty points** screen ranks the holders.
 - **`pool`** (spend) and **`share`** (mint): investors deposit ADA and receive
   share tokens. The relayer draws on the pool to fund its Base balance; the 1%
   pool fee on every order raises the share value without minting new shares.
@@ -155,13 +161,14 @@ what the protocol is specified to do:
 | Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
 | Aiken tests for every validator path | Pending | #13 |
 | Agent mandate wallet (ContractsLibrary) | Pending | #14 |
-| Devnet end-to-end tests of the full flow | Pending | #15 |
+| Devnet end-to-end tests of the full flow | Done: `just test` runs them on a throwaway devnet | #15 |
 | Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 |
 | Relayer paying on Base and reporting back on Cardano | Pending | #17 |
 | Test x402 API on Base Sepolia | Pending | #18 |
 | MCP server so Claude can search, quote and buy | Pending | #19 |
 | Off-chain transaction builders | Pending | #20 |
 | API gateway that charges through the tab | Pending | #21 |
+| Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
 ## Run it
 
@@ -299,29 +306,35 @@ devnet stopped) gave `settings_policy`
 ## Deployed scripts (preprod)
 
 One Cauce instance, deployed on 2026-12-11 with
-`just -f off-chain/Justfile deploy-cauce <relayer_key_hash>` (#16). The full
-record, with the parameters every script was built from, is
+`just -f off-chain/Justfile deploy-cauce <relayer_key_hash>` (#16), and
+redeployed the same day when `settlement` gained the loyalty points (#30). The
+full record, with the parameters every script was built from, is
 [`off-chain/deployments/preprod.json`](off-chain/deployments/preprod.json).
-It is also the relayer's `RELAYER_CONFIG`.
+It is also the relayer's `RELAYER_CONFIG`. The instance before points is kept
+in [`off-chain/deployments/preprod-v1-before-points.json`](off-chain/deployments/preprod-v1-before-points.json).
 
 | Script | Purpose | Address or policy ID |
 |---|---|---|
-| `settlement` | Orders and tabs | [`addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u`](https://preprod.cardanoscan.io/address/addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u) (script hash `ce09167f1d4d13c4fb39d4b179fc796f4328187d110588809c9ca5e8`) |
-| `pool` | Pool state and Cardano balance | [`addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq`](https://preprod.cardanoscan.io/address/addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq) (script hash `77d362fe0ad1fda5c4a6cb773161fc8e94ee943b689de1d4d41736e4`) |
-| `share` | Pool NFT and share tokens (policy ID) | [`41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a`](https://preprod.cardanoscan.io/tokenPolicy/41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a) |
-| Settings instance | Fees and caps (`settings_policy`) | [`37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d`](https://preprod.cardanoscan.io/tokenPolicy/37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d) |
+| `settlement` | Orders and tabs; its hash is also the loyalty points policy | [`addr_test1wp3x0dlgpd5ejlnpex5g4286yy9r7feqrvwry2psdpme54crhklsm`](https://preprod.cardanoscan.io/address/addr_test1wp3x0dlgpd5ejlnpex5g4286yy9r7feqrvwry2psdpme54crhklsm) (script hash `6267b7e80b69997e61c9a88aa8fa210a3f27201b1c32283068779a57`) |
+| `pool` | Pool state and Cardano balance | [`addr_test1wzjswfz48pdpayag8dvhue3wkr8y2vj3qmkfzsufyf5tw5gjtxg7h`](https://preprod.cardanoscan.io/address/addr_test1wzjswfz48pdpayag8dvhue3wkr8y2vj3qmkfzsufyf5tw5gjtxg7h) (script hash `a5072455385a1e93a83b597e662eb0ce45325106ec9143892268b751`) |
+| `share` | Pool NFT and share tokens (policy ID) | [`c36cfdad5fc325d747bf81540c91addff27b15d5351f96bec77ce061`](https://preprod.cardanoscan.io/tokenPolicy/c36cfdad5fc325d747bf81540c91addff27b15d5351f96bec77ce061) |
+| Settings instance | Fees and caps (`settings_policy`) | [`eec14a36eaa9fa6c8b4c0183643c10beafea579e831d5eecc88fa774`](https://preprod.cardanoscan.io/tokenPolicy/eec14a36eaa9fa6c8b4c0183643c10beafea579e831d5eecc88fa774) |
 
 | Transaction | What it proves | Tx |
 |---|---|---|
-| settings | Settings: mint the NFT and lock the launch values | [`0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b`](https://preprod.cardanoscan.io/transaction/0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b) |
-| launch | share: mint the pool NFT and the first shares; pool: first state | [`d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7`](https://preprod.cardanoscan.io/transaction/d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7) |
-| lock | settlement: an order locked (paid in) | [`de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04`](https://preprod.cardanoscan.io/transaction/de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04) |
-| refund | settlement: the order spent by Refund after its deadline | [`0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7`](https://preprod.cardanoscan.io/transaction/0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7) |
-| deposit | pool: spent by Deposit; share: minted for the deposit | [`02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4`](https://preprod.cardanoscan.io/transaction/02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4) |
+| settings | Settings: mint the NFT and lock the launch values | [`c059403c81a6d14d41a9808a47eb9f2097de5ad2f0b930af5b4a39a34d62c514`](https://preprod.cardanoscan.io/transaction/c059403c81a6d14d41a9808a47eb9f2097de5ad2f0b930af5b4a39a34d62c514) |
+| launch | share: mint the pool NFT and the first shares; pool: first state | [`13ff8d1e34fdfcc1b005766a2116e477b9ca75e4cb347ae1f975fcf8bc5ae980`](https://preprod.cardanoscan.io/transaction/13ff8d1e34fdfcc1b005766a2116e477b9ca75e4cb347ae1f975fcf8bc5ae980) |
+| lock | settlement: an order locked (paid in) | [`7324064ed61567874ec8bd7af4d7b49b72ce684fdc3037b11eb00fc83dd5a125`](https://preprod.cardanoscan.io/transaction/7324064ed61567874ec8bd7af4d7b49b72ce684fdc3037b11eb00fc83dd5a125) |
+| refund | settlement: the order spent by Refund after its deadline | [`3e9edc7a73717e775e22cfe2867b8f576742d8ab3a17227e9c50a53296436910`](https://preprod.cardanoscan.io/transaction/3e9edc7a73717e775e22cfe2867b8f576742d8ab3a17227e9c50a53296436910) |
+| deposit | pool: spent by Deposit; share: minted for the deposit | [`158efa02fef7c303e2da0b2ae1b3c284d04c1b2b934947861d0b676f7ff52910`](https://preprod.cardanoscan.io/transaction/158efa02fef7c303e2da0b2ae1b3c284d04c1b2b934947861d0b676f7ff52910) |
+| points earn | settlement `mint`: a 10 ADA order released with 10 points to the buyer | [`f96feadf37c365dffa9df14b1f83864cd8d1417a73ad77993412b3de0ca70cfb`](https://preprod.cardanoscan.io/transaction/f96feadf37c365dffa9df14b1f83864cd8d1417a73ad77993412b3de0ca70cfb) |
+| points burn | settlement: an order holding the 10 points released with Cauce's fee waived, the points burned | [`aea63c4f5ba04f8c789232d67b05df2098d0fd33cc0be16dc6d5bebd9922ef91`](https://preprod.cardanoscan.io/transaction/aea63c4f5ba04f8c789232d67b05df2098d0fd33cc0be16dc6d5bebd9922ef91) |
 
 Each validator ran at least once: `share` minted at launch and at the
 deposit, `pool` was spent by the deposit, and `settlement` was paid into by
-the lock and spent by the refund.
+the lock, spent by the refund, and minted and burned points in the two
+releases. The last two were run by hand after the launch, so
+`check-cauce` doesn't print them.
 
 To check the record against the current blueprint and print this table
 again:
