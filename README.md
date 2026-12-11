@@ -54,6 +54,12 @@ Three Cardano validators carry the protocol:
     to the pool when the tab closes (when the payee is the pool itself, it
     travels with the payout). After expiry anyone can close the tab: the
     owner gets back what was not claimed, less Cauce's accrued fees.
+  - **Loyalty points** (mint, same script). A release of an order of 10 ADA
+    or more mints the buyer 1 point per whole ADA, in the release itself: the
+    policy is the settlement script, so points only exist for purchases the
+    relayer settled. A buyer who puts points in a later order pays 0.005 ADA
+    less of Cauce's fee per point (up to the whole fee), and the points are
+    burned. The dashboard's **Loyalty points** screen ranks the holders.
 - **`pool`** (spend) and **`share`** (mint): investors deposit ADA and receive
   share tokens. The relayer draws on the pool to fund its Base balance; the 1%
   pool fee on every order raises the share value without minting new shares.
@@ -155,13 +161,14 @@ what the protocol is specified to do:
 | Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
 | Aiken tests for every validator path | Pending | #13 |
 | Agent mandate wallet (ContractsLibrary) | Pending | #14 |
-| Devnet end-to-end tests of the full flow | Pending | #15 |
+| Devnet end-to-end tests of the full flow | Done: `just test` runs them on a throwaway devnet | #15 |
 | Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 |
 | Relayer paying on Base and reporting back on Cardano | Pending | #17 |
 | Test x402 API on Base Sepolia | Pending | #18 |
 | MCP server so Claude can search, quote and buy | Pending | #19 |
 | Off-chain transaction builders | Pending | #20 |
 | API gateway that charges through the tab | Pending | #21 |
+| Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
 ## Run it
 
