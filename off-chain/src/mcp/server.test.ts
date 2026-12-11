@@ -114,7 +114,7 @@ describe("the MCP server", () => {
   it("search returns names and descriptions, not addresses or URLs", async () => {
     const c = await connect(t.app);
     const r = await call(c, "search", { query: "forecast" });
-    expect(r.data!.apis).toEqual([{ id: "weather", name: "Weather", description: "Forecast for a city" }]);
+    expect(r.data!.apis).toEqual([{ id: "weather", name: "Weather", description: "Forecast for a city", payment: ["order"] }]);
     expect(r.text).not.toContain(PAY_TO);
   });
 

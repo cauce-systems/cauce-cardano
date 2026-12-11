@@ -18,7 +18,16 @@ import {
   validity,
 } from "@meshsdk/core";
 
-import { isKeyAddress, lovelaceOf, type OrderDatum, orderDatumToData, feeOf } from "./mandate-wallet.js";
+import {
+  checkMandateSpend,
+  feeOf,
+  isKeyAddress,
+  lovelaceOf,
+  type MandateSpendParams,
+  mandateSpendParts,
+  type OrderDatum,
+  orderDatumToData,
+} from "./mandate-wallet.js";
 import { type CauceSettings } from "./settings.js";
 import { addressToData, type TabId, voucherMessage } from "./voucher.js";
 
@@ -410,6 +419,56 @@ export function openTabParts(p: {
       datum: { type: "inline", data: tabDatumToData(tab) },
     }),
   ];
+}
+
+/**
+ * Open a tab from the agent's wallet instead of a key wallet: the tab's money
+ * is a spend of the wallet, so the wallet's caps bind it (a tab can't hold more
+ * than one purchase may). The `tab_id` is the wallet UTxO this spends, which the
+ * spec allows: any input of the open transaction will do, and it is unique
+ * because the wallet UTxO changes with every spend. The tab's `owner` (who gets
+ * the unclaimed balance at close) is the human who owns the wallet, not the
+ * wallet: a refund to a script address could never be spent.
+ */
+export function openTabFromMandateParts(
+  p: Omit<MandateSpendParams, "payout"> & {
+    deployment: SettlementDeployment;
+    /** The wallet owner's key address. */
+    owner: string;
+    /** The ed25519 key that signs the tab's vouchers, hex, 32 bytes. */
+    agentVkey: string;
+    payee: string;
+    /** The prepaid balance, on top of `TAB_RESERVE`. */
+    balance: bigint;
+    expiry: bigint;
+  },
+): PartEntry[] {
+  if (p.expiry <= BigInt(p.until)) throw new Error("The tab's expiry must be after the transaction's validity window");
+  if (!isKeyAddress(p.owner)) throw new Error("The tab's owner must be a key address");
+  if (!isKeyAddress(p.payee) && p.payee !== p.deployment.poolAddress) {
+    throw new Error("The tab's payee must be a key address or the pool address");
+  }
+  if (!/^[0-9a-f]{64}$/.test(p.agentVkey)) throw new Error("The agent key must be 32 bytes of hex");
+  if (p.balance <= 0n) throw new Error("Prepay a positive balance");
+  const lovelace = TAB_RESERVE + p.balance;
+  checkMandateSpend(p, lovelace);
+  return mandateSpendParts({
+    ...p,
+    payout: { address: p.deployment.settlementAddress, lovelace, datum: tabDatumToData(openedTab(p)) },
+  });
+}
+
+/** The datum of a tab opened from the wallet: its `tab_id` is the wallet UTxO that is spent. */
+export function openedTab(p: { walletUtxo: UTxO; owner: string; agentVkey: string; payee: string; expiry: bigint }): TabDatum {
+  return {
+    owner: p.owner,
+    agentVkey: p.agentVkey,
+    payee: p.payee,
+    tabId: p.walletUtxo.input,
+    claimed: 0n,
+    fees: 0n,
+    expiry: p.expiry,
+  };
 }
 
 /** What a claim up to `amount` pays and accrues (rule 6 of `Claim`). */

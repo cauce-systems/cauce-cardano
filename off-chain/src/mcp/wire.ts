@@ -5,12 +5,13 @@ import type { MeshWallet, NetworkInput } from "@meshsdk/core";
 import { decodePaymentRequiredHeader } from "@x402/core/http";
 
 import type { Chain } from "../cauce-deploy.js";
-import { lockOrderFromMandate, type MandateWallet } from "../mandate-wallet-deploy.js";
+import { lockOrderFromMandate, type MandateWallet, openTabFromMandate } from "../mandate-wallet-deploy.js";
 import type { ChainProvider } from "../node.js";
 import type { CauceDeployment } from "../pool.js";
 import { type OffchainOrder } from "../relayer/order.js";
 import { fetchSettings } from "../settings-deploy.js";
-import type { McpContext, OrderStatus, RelayerClient, Requirement } from "./context.js";
+import { agentVkeyOf } from "../voucher-sign.js";
+import type { GatewayClient, McpContext, OrderStatus, RelayerClient, Requirement, TabsContext } from "./context.js";
 
 /** The relayer's intake over HTTP (relayer/server.ts). */
 export function relayerClient(baseUrl: string): RelayerClient {
@@ -87,3 +88,50 @@ export function chainParts(o: McpWireOptions): Pick<McpContext, "settings" | "lo
 }
 
 export type { Chain };
+
+/** The gateway over HTTP: its routes (GET /routes) and calls (GET /g/<route>/<path>). */
+export function gatewayClient(baseUrl: string): GatewayClient {
+  return {
+    async route(id) {
+      const res = await fetch(new URL("/routes", baseUrl), { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`gateway answered HTTP ${res.status}`);
+      const { routes } = (await res.json()) as { routes: { id: string; priceLovelace: string; payee: string }[] };
+      const found = routes.find((r) => r.id === id);
+      return found ? { id: found.id, priceLovelace: BigInt(found.priceLovelace), payee: found.payee } : undefined;
+    },
+    async call(routeId, path, query, headers) {
+      const url = new URL(`/g/${routeId}${path ? `/${path}` : ""}`, baseUrl);
+      for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
+      return { status: res.status, text: await res.text() };
+    },
+  };
+}
+
+/** The agent's tabs: opened from its wallet (caps apply), called through the gateway, vouchers signed with `agentSeed`. */
+export function tabsContext(
+  o: McpWireOptions & { gatewayUrl: string; agentSeed: string; limits?: Partial<TabsContext["limits"]> },
+): TabsContext {
+  return {
+    gateway: gatewayClient(o.gatewayUrl),
+    settlementHash: o.deployment.settlementHash,
+    agentSeed: o.agentSeed,
+    limits: { minBalance: 2_000_000n, maxBalance: 50_000_000n, minHours: 3, maxHours: 48, defaultHours: 6, ...o.limits },
+    open: async (p) => {
+      const done = await openTabFromMandate({
+        wallet: o.mandate,
+        agent: o.agent,
+        provider: o.provider,
+        network: o.network,
+        deployment: o.deployment,
+        owner: o.buyerAddress,
+        agentVkey: agentVkeyOf(o.agentSeed),
+        payee: p.payee,
+        balance: p.balance,
+        expiry: p.expiry,
+        window: { ttlMs: 120_000 },
+      });
+      return { tabId: done.tabId };
+    },
+  };
+}

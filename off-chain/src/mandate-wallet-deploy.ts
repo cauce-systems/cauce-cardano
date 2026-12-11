@@ -27,6 +27,7 @@ import {
 } from "@meshsdk/core";
 
 import { DEFAULT_APPLY_DELAY_MS } from "./settings-deploy.js";
+import { openedTab, openTabFromMandateParts, type SettlementDeployment, TAB_RESERVE, type TabDatum, tabDatumToData } from "./settlement.js";
 import type { ChainProvider } from "./node.js";
 import {
   continuationOf,
@@ -364,6 +365,68 @@ export async function lockOrderFromMandate(options: {
     orderData,
   });
   return { ...stats, waitedMs, landedTxHash: landed.input.txHash };
+}
+
+/**
+ * Open a prepaid tab from the mandate wallet (spec/settlement.md › Open (Tab)):
+ * the wallet pays `TAB_RESERVE + balance` into the settlement script with a
+ * `Tab` datum whose `tab_id` is the wallet UTxO it spends. The agent signs; the
+ * wallet's caps apply. Returns once the tab has landed and been checked.
+ */
+export async function openTabFromMandate(options: {
+  wallet: MandateWallet;
+  agent: MeshWallet;
+  provider: ChainProvider;
+  network: NetworkInput;
+  deployment: SettlementDeployment;
+  /** The human owner's key address: gets the unclaimed balance at close. */
+  owner: string;
+  /** The ed25519 key that signs this tab's vouchers (hex, 32 bytes). */
+  agentVkey: string;
+  payee: string;
+  balance: bigint;
+  /** POSIX ms. */
+  expiry: bigint;
+  window?: Parameters<typeof lockWindow>[2];
+}): Promise<TxStats & { tabId: { txHash: string; outputIndex: number }; landedTxHash: string; tab: TabDatum }> {
+  const { wallet, provider } = options;
+  const { from, until } = await nextLockWindow(wallet.caps.periodMs, options.window);
+  const { walletUtxo, settingsUtxo } = await fetchMandate(provider, wallet);
+  const params = {
+    walletScript: wallet.walletScript,
+    walletUtxo,
+    walletSettingsUtxo: settingsUtxo,
+    scripts: wallet.scripts,
+    caps: wallet.caps,
+    agentKeyHash: wallet.agentKeyHash,
+    from,
+    until,
+  };
+  const parts = openTabFromMandateParts({
+    ...params,
+    deployment: options.deployment,
+    owner: options.owner,
+    agentVkey: options.agentVkey,
+    payee: options.payee,
+    balance: options.balance,
+    expiry: options.expiry,
+  });
+  const lovelace = TAB_RESERVE + options.balance;
+  const tab = openedTab({ walletUtxo, owner: options.owner, agentVkey: options.agentVkey, payee: options.payee, expiry: options.expiry });
+  const expected = continuationOf({
+    ...params,
+    payout: { address: options.deployment.settlementAddress, lovelace, datum: tabDatumToData(tab) },
+  });
+  const stats = await submitParts({ parts, payer: options.agent, provider, network: options.network });
+  const landed = await waitForWalletMove(provider, wallet, walletUtxo);
+  await checkLock(provider, {
+    landed,
+    expected,
+    settlementAddress: options.deployment.settlementAddress,
+    lovelace,
+    orderData: tabDatumToData(tab),
+  });
+  return { ...stats, tabId: { txHash: walletUtxo.input.txHash, outputIndex: walletUtxo.input.outputIndex }, landedTxHash: landed.input.txHash, tab };
 }
 
 /** Whether two inline datums (CBOR hex) hold the same data, whatever the encoding. */

@@ -453,6 +453,35 @@ export function mandateSpendParts(p: MandateSpendParams): PartEntry[] {
 
 // ------------------------------------------------------------ lock
 
+/**
+ * What the wallet's scripts, the ledger or the relayer would refuse about a
+ * spend of `lovelace`, checked before anything is built: a non-positive amount,
+ * one over the per-purchase cap or over what is left of the period cap, a
+ * window that crosses a period boundary, and a spend that would leave less than
+ * `WALLET_MIN_LOVELACE` in the wallet. Shared by every spend from the wallet.
+ */
+export function checkMandateSpend(p: Omit<MandateSpendParams, "payout">, lovelace: bigint): void {
+  if (lovelace <= 0n) throw new Error("Lock a positive amount");
+  if (lovelace > p.caps.perPurchaseMax) {
+    throw new Error(`The lock exceeds the per-purchase cap of ${p.caps.perPurchaseMax} lovelace`);
+  }
+  if (p.from >= p.until || periodEnd(p.from, p.caps.periodMs) < p.until) {
+    throw new Error("The validity window must sit inside one period");
+  }
+  const spendable = lovelaceOf(p.walletUtxo) - WALLET_MIN_LOVELACE;
+  if (lovelace > spendable) {
+    throw new Error(
+      `The wallet can't cover the lock: it can spend ${spendable < 0n ? 0n : spendable} lovelace ` +
+        `and must keep ${WALLET_MIN_LOVELACE}`,
+    );
+  }
+  const current = readPeriodState(p.walletUtxo, scriptHashOf(p.scripts.period));
+  const { left } = periodBudget(current, p.from, p.caps);
+  if (lovelace > left) {
+    throw new Error(`The lock exceeds what is left of the period cap (${left} lovelace)`);
+  }
+}
+
 export type LockOrderParams = Omit<MandateSpendParams, "payout"> & {
   settlementAddress: string;
   order: OrderDatum;
@@ -470,25 +499,7 @@ export type LockOrderParams = Omit<MandateSpendParams, "payout"> & {
  * leave less than `WALLET_MIN_LOVELACE` in the wallet.
  */
 export function lockOrderParts(p: LockOrderParams): PartEntry[] {
-  if (p.lovelace <= 0n) throw new Error("Lock a positive amount");
-  if (p.lovelace > p.caps.perPurchaseMax) {
-    throw new Error(`The lock exceeds the per-purchase cap of ${p.caps.perPurchaseMax} lovelace`);
-  }
-  if (p.from >= p.until || periodEnd(p.from, p.caps.periodMs) < p.until) {
-    throw new Error("The validity window must sit inside one period");
-  }
-  const spendable = lovelaceOf(p.walletUtxo) - WALLET_MIN_LOVELACE;
-  if (p.lovelace > spendable) {
-    throw new Error(
-      `The wallet can't cover the lock: it can spend ${spendable < 0n ? 0n : spendable} lovelace ` +
-        `and must keep ${WALLET_MIN_LOVELACE}`,
-    );
-  }
-  const current = readPeriodState(p.walletUtxo, scriptHashOf(p.scripts.period));
-  const { left } = periodBudget(current, p.from, p.caps);
-  if (p.lovelace > left) {
-    throw new Error(`The lock exceeds what is left of the period cap (${left} lovelace)`);
-  }
+  checkMandateSpend(p, p.lovelace);
   return mandateSpendParts({
     ...p,
     payout: { address: p.settlementAddress, lovelace: p.lovelace, datum: orderDatumToData(p.order) },
