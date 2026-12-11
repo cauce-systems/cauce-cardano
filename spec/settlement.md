@@ -226,7 +226,10 @@ relayer or pool gives another hash). `tab_id` keeps it to one tab, and
 `cbor.serialise` is Aiken's, the same bytes as the `serialiseData` builtin
 (constructor `Constr 0` uses tag 121, and non-empty field lists are
 indefinite-length arrays). Off-chain code must produce byte-identical
-messages, and test vectors in `off-chain/` pin them. The check is
+messages: `voucherMessage` in `off-chain/src/voucher.ts` builds them, and
+the test vector in `off-chain/src/voucher.test.ts` (a fixed ed25519 seed,
+script hash, payee, `tab_id` and amount, with the exact message bytes and the
+signature) is hard-coded in `on-chain/lib/cauce/tab_test.ak` too. The check is
 `verify_ed25519_signature(agent_vkey, message, signature)`.
 
 ## Validator rules
@@ -319,8 +322,8 @@ No time check: after the deadline `Refund` gives the same result. Like
    `out = delta - cauce_fee` and `accrued = cauce_fee`.
 7. `v_in - out >= tab_reserve + fees + accrued`. The tab keeps the owner's
    reserve and every fee it owes Cauce.
-8. There is exactly one output to the `settlement` address (the continuing
-   tab), and it has:
+8. There is exactly one output whose payment credential is the `settlement`
+   script, whatever its stake credential (the continuing tab), and it has:
    - the same address as `own`, stake credential included;
    - an inline datum equal to the input datum with only `claimed` set to
      `amount` and `fees` set to `fees + accrued`;
@@ -505,7 +508,7 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-9 | A continuing tab keeps its address and every datum field except `claimed` and `fees`, and loses exactly the payout in lovelace and nothing else. | `inv_9_tab_continues_unchanged_but_claimed` |
 | INV-10 | `Claim` only before `expiry`, `Close` only after it. `Close` pays the owner everything except `max(fees, fee_envelope)` when `fees > 0`, and the pool gets at least that, tagged with exactly `fees`. | `inv_10_claim_before_close_after_expiry` |
 | INV-11 | A transaction spends at most one settlement input, and every payout carries the `own_ref` tag, so one output can't satisfy two obligations. | `inv_11_no_double_satisfaction` and `inv_11_two_settlement_inputs_fail` (Rule S0), `inv_11_payout_tag_binds_own_ref` (Order payouts) |
-| INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input, at the Settings script address. Without it, with two, at another address, with a malformed datum, or with a fee above `max_fee_bps` (3%), they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` (Release and Claim), `inv_12_refund_and_cancel_work_without_settings` |
+| INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input, at the Settings script address. Without it, with two, at another address, with a malformed datum, or with a fee above `max_fee_bps` (3%), they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` (Release and Claim), `inv_12_refund_and_cancel_work_without_settings`, `inv_12_claim_without_settings_fails`, `inv_12_close_works_without_settings` |
 | INV-13 | A voucher is valid only for the settlement script, `tab_id` and `payee` it names, with the domain prefix. The same signature fails on another `tab_id`, another payee, under another script hash, or without the prefix. The test uses a signature made off-chain by the MeshJS builder (a fixed test vector shared with `off-chain/`), so both sides are proven to produce the same bytes. | `inv_13_voucher_bound_to_tab_and_validator` |
 | INV-14 | `Cancel` needs the `relayer` signature and pays the whole order to `buyer`. Without the signature it fails, at any time. | `inv_14_cancel_requires_relayer_and_pays_buyer` |
 | INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | One `fail` test per case in `validators/settlement.ak`, e.g. `inv_15_refund_on_a_tab_fails` (a failure is an error, so cases can't share one test) |

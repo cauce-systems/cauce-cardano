@@ -18,6 +18,7 @@ use cauce/order
 use cauce/order_fixtures as order_fx
 use cauce/settings
 use cauce/tab
+use cauce/tab_fixtures
 use cauce/types.{
   Cancel, CauceSettings, Claim, Close, Order, OrderDatum, Refund, Release,
   SettlementDatum, SettlementRedeemer, Tab, TabDatum,
@@ -116,8 +117,8 @@ fn own_settlement_input(
 // --------------------------------- TESTS --------------------------------------
 // The dispatcher's own rules are tested here, and the Order mode end to end
 // (block "Order end-to-end (#9)" below; its rules are tested in
-// cauce/order_test). The tab rules are skeletons that reject every path
-// until #10 implements them.
+// cauce/order_test), and the Tab mode end to end (block "Tab end-to-end
+// (#10)" below; its rules are tested in cauce/tab_test).
 
 const settlement_hash: ScriptHash =
   #"5e771e00000000000000000000000000000000000000000000000000"
@@ -245,19 +246,124 @@ test s0_fails_when_own_input_is_not_a_script() fail {
   own.output_reference == test_ref
 }
 
+// ---- Tab end-to-end (#10) ----
+// Claim and Close through `settlement.spend`, so the dispatcher's wiring
+// (Settings read for Claim only, own_hash in the voucher) is tested with the
+// rules in cauce/tab. Values: the shared voucher vector (cauce/tab_fixtures).
+
+/// A provider tab of 20 ADA at `script_hash` claims the 5 ADA voucher: 4.95
+/// ADA to the provider, the tab keeps 15.05 ADA with fees 0.05 ADA.
+fn tab_e2e_claim(
+  refs: List<Input>,
+  script_hash: ScriptHash,
+  signature: ByteArray,
+) -> Bool {
+  let own = tab_fixtures.tab_input(
+    test_ref,
+    script_hash,
+    tab_fixtures.provider_tab(0, 0),
+    20_000_000,
+  )
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [wallet_input(), own],
+    reference_inputs: refs,
+    outputs: [
+      tab_fixtures.payout(test_ref, tab_fixtures.provider(), 0, 4_950_000),
+      tab_fixtures.continuing(
+        script_hash,
+        tab_fixtures.provider_tab(5_000_000, 50_000),
+        15_050_000,
+      ),
+    ],
+    validity_range: tab_fixtures.before_expiry(),
+  }
+  settlement.spend(
+    fixtures.settings_policy,
+    #"01",
+    tab_fixtures.pool(),
+    Some(tab_fixtures.provider_tab(0, 0)),
+    Claim { amount: 5_000_000, signature },
+    test_ref,
+    tx,
+  )
+}
+
+fn launch() -> List<Input> {
+  [fixtures.settings_input(fixtures.launch_settings())]
+}
+
+test tab_e2e_claim_passes() {
+  tab_e2e_claim(
+    launch(),
+    tab_fixtures.vector_script_hash,
+    tab_fixtures.sig_provider_5,
+  )
+}
+
+// The voucher names the script it was signed for, and the dispatcher hands
+// the tab's own script hash to the check: a voucher signed for one
+// deployment pays on that one only.
+test tab_e2e_claim_on_another_deployment_passes() {
+  tab_e2e_claim(
+    launch(),
+    tab_fixtures.other_script_hash,
+    tab_fixtures.sig_provider_5_other_script,
+  )
+}
+
+test tab_e2e_claim_signed_for_another_script_fails() fail {
+  tab_e2e_claim(
+    launch(),
+    tab_fixtures.other_script_hash,
+    tab_fixtures.sig_provider_5,
+  )
+}
+
 test inv_12_claim_without_settings_fails() fail {
-  run_in(tx_with([]), tab(), Claim { amount: 1, signature: #"00" })
+  // The Claim that passes in `tab_e2e_claim_passes`, without Settings.
+  tab_e2e_claim(
+    [],
+    tab_fixtures.vector_script_hash,
+    tab_fixtures.sig_provider_5,
+  )
 }
 
-// The Tab rules are skeletons until #10: with Rule S0 met and a valid
-// Settings input, each Tab redeemer reaches its skeleton, which rejects.
-test skeleton_rejects_claim() fail {
-  run(tab(), Claim { amount: 1, signature: #"00" })
+// INV-12, Close half: Close reads no Settings. The tab after claims of 8
+// ADA (12.08 ADA, fees 0.08 ADA): a 1.5 ADA envelope to the pool tagged 0.08
+// ADA, 10.58 ADA to the owner. No reference inputs, no signer.
+test inv_12_close_works_without_settings() {
+  let datum = tab_fixtures.provider_tab(8_000_000, 80_000)
+  let tx = Transaction {
+    ..placeholder,
+    inputs: [
+      wallet_input(),
+      tab_fixtures.tab_input(
+        test_ref,
+        tab_fixtures.vector_script_hash,
+        datum,
+        12_080_000,
+      ),
+    ],
+    reference_inputs: [],
+    outputs: [
+      tab_fixtures.payout(test_ref, tab_fixtures.pool(), 80_000, 1_500_000),
+      tab_fixtures.payout(test_ref, tab_fixtures.owner(), 0, 10_580_000),
+    ],
+    validity_range: tab_fixtures.after_expiry(),
+  }
+  settlement.spend(
+    fixtures.settings_policy,
+    #"01",
+    tab_fixtures.pool(),
+    Some(datum),
+    Close,
+    test_ref,
+    tx,
+  )
 }
 
-test skeleton_rejects_close() fail {
-  run(tab(), Close)
-}
+// ---- end Tab end-to-end (#10) ----
 
 // INV-15, dispatcher part.
 test rejects_close_on_an_order() fail {
