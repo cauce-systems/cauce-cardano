@@ -99,7 +99,7 @@ function renderInstance(instance, settings) {
 
 function renderMandate(m) {
   const box = $("mandate");
-  if (!m) return box.replaceChildren("No mandate wallet yet.");
+  if (!m) return box.replaceChildren("No agent wallet yet.");
   if (failed(m)) return box.replaceChildren(failed(m));
   box.className = "";
   box.replaceChildren(

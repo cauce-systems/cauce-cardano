@@ -69,8 +69,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export const ROLES = ["owner", "agent", "relayer", "provider", "treasury"] as const;
 export type Role = (typeof ROLES)[number];
 const ROLE_NOTE: Record<Role, string> = {
-  owner: "Funds the mandate wallet, buys (the orders' buyer), opens tabs, invests in the pool, launches Settings and the pool",
-  agent: "Spends from the mandate wallet within its caps (pays the lock's fee) and signs vouchers",
+  owner: "Funds the agent wallet, buys (the orders' buyer), opens tabs, invests in the pool, launches Settings and the pool",
+  agent: "Spends from the agent wallet within its caps (pays the lock's fee) and signs vouchers",
   relayer: "Releases and cancels orders, rebalances the pool (pays Base in real life)",
   provider: "An API provider: the tab's payee, claims its vouchers",
   treasury: "Cauce's treasury: receives the accrued fees (never signs)",
@@ -256,7 +256,7 @@ export class Bench {
   }
 
   private mandate(): MandateWallet {
-    if (!this.saved.mandate) throw new Error("Create the mandate wallet first");
+    if (!this.saved.mandate) throw new Error("Create the agent wallet first");
     return this.saved.mandate;
   }
 
@@ -385,14 +385,14 @@ export class Bench {
         this.archive("Set up started a new instance");
         this.saved = { owner: this.keyHash("owner"), deployment, vouchers: {} };
         this.save();
-        return { ...tx, note: `Settings ${settings.txHash}; pool launched. A new instance: older orders, tabs and the mandate wallet are forgotten.` };
+        return { ...tx, note: `Settings ${settings.txHash}; pool launched. A new instance: older orders, tabs and the agent wallet are forgotten.` };
       },
     },
 
     mandateCreate: {
       role: () => "owner",
       summary: (p) =>
-        `Create the mandate wallet: ${String(p.perPurchase)} ADA per purchase, ${String(p.perPeriod)} ADA per ${String(p.periodMinutes)} min, funded with ${String(p.fund)} ADA`,
+        `Create the agent wallet: ${String(p.perPurchase)} ADA per purchase, ${String(p.perPeriod)} ADA per ${String(p.periodMinutes)} min, funded with ${String(p.fund)} ADA`,
       run: async (p) => {
         const caps: MandateCaps = {
           perPurchaseMax: adaToLovelace(p.perPurchase, "per-purchase cap"),
@@ -424,7 +424,7 @@ export class Bench {
 
     mandateDeposit: {
       role: () => "owner",
-      summary: (p) => `Deposit ${String(p.ada)} ADA into the mandate wallet`,
+      summary: (p) => `Deposit ${String(p.ada)} ADA into the agent wallet`,
       run: async (p) => {
         const chain = await this.chain();
         const mandate = this.mandate();
@@ -442,7 +442,7 @@ export class Bench {
 
     lock: {
       role: () => "agent",
-      summary: (p) => `Lock a ${String(p.price)} ADA order from the mandate wallet, deadline in ${String(p.deadlineMinutes)} min`,
+      summary: (p) => `Lock a ${String(p.price)} ADA order from the agent wallet, deadline in ${String(p.deadlineMinutes)} min`,
       run: async (p) => {
         const chain = await this.chain();
         const deployment = this.deployment();
@@ -656,7 +656,7 @@ export class Bench {
 
   /**
    * Make sure `role` holds a UTxO of only ADA, at least `lovelace`: the seed
-   * of a one-shot mint (Settings, the pool, the mandate wallet) must be one.
+   * of a one-shot mint (Settings, the pool, the agent wallet) must be one.
    * After the pool hands out shares, every UTxO of the owner may carry them,
    * so this pays `lovelace` from the role to itself as plain ADA.
    */

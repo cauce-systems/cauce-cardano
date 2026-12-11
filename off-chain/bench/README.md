@@ -31,8 +31,8 @@ One mnemonic gives one address per role (account 0, 1, 2…):
 
 | Role | What it does |
 |---|---|
-| owner | Puts money in the mandate wallet and buys (an order's buyer). Opens tabs and invests in the pool. Launches the bench's copy of everything. |
-| agent | Spends from the mandate wallet within its caps and signs vouchers. |
+| owner | Puts money in the agent wallet and buys (an order's buyer). Opens tabs and invests in the pool. Launches the bench's copy of everything. |
+| agent | Spends from the agent wallet within its caps and signs vouchers. |
 | relayer | Releases and cancels orders and rebalances the pool. In real life it pays on Base. |
 | provider | An API provider: a tab's payee, which claims vouchers. |
 | treasury | Cauce's treasury. It receives the accrued fees and never signs. |
@@ -41,7 +41,7 @@ One mnemonic gives one address per role (account 0, 1, 2…):
 
 1. **Fund** the owner (500), the agent (20), the relayer (50) and the provider (20).
 2. **Set up** launches a separate copy for the bench: our Settings (1% + 1% fees, orders up to 50 ADA), the pool with a first deposit, and the settlement contract. Setting up again starts a fresh copy.
-3. **Create** the mandate wallet with its caps. Use a period of a few minutes to watch it roll over.
+3. **Create** the agent wallet: the owner's money the agent may spend, within caps (the code and spec call it the *mandate wallet*). Use a period of a few minutes to watch it roll over.
 4. **Lock** an order. Then **Release** it before the deadline (it goes to the pool), **Refund** it after the deadline (it goes back to the buyer), or **Cancel** it at any time.
 5. In the pool, **Deposit**, then **Rebalance in** to collect the released orders. That raises the value per share. Then **Redeem**.
 6. **Open** a tab, **Sign voucher** with a running total, **Claim** it as the payee, and **Close** it after it expires.
