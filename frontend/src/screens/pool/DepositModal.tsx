@@ -4,6 +4,7 @@ import {
   formatShares,
   parseAda,
   PoolBusyError,
+  poolValue,
   sharesForDeposit,
   withContentionRetry,
   type PoolAdapter,
@@ -133,7 +134,7 @@ export function DepositModal({
         <dl className="m-0 grid grid-cols-2 gap-3 text-small">
           <div>
             <dt className="text-ink-mid">Pool value</dt>
-            <dd className="m-0 mt-0.5 font-semibold tabular-nums">{formatAda(pool.cardanoLovelace + pool.outsideLovelace)}</dd>
+            <dd className="m-0 mt-0.5 font-semibold tabular-nums">{formatAda(poolValue(pool))}</dd>
           </div>
           <div>
             <dt className="text-ink-mid">Shares in circulation</dt>
