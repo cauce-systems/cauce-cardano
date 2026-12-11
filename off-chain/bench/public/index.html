@@ -66,8 +66,8 @@
     </section>
 
     <section>
-      <h2>3. The agent's mandate wallet</h2>
-      <p class="why">The owner's money that the agent can spend only within caps: one purchase at a time up to a cap, a total per period, and only into the settlement contract. The period is fixed time slots (e.g. 30 days; use minutes to see it roll over).</p>
+      <h2>3. The agent wallet (spending caps)</h2>
+      <p class="why">The owner's money that the agent can spend only within caps (the code and spec call it the <em>mandate wallet</em>): one purchase at a time up to a cap, a total per period, and only into the settlement contract. The period is fixed time slots (e.g. 30 days; use minutes to see it roll over).</p>
       <form data-action="mandateCreate">
         <label>Per purchase (ADA)<input name="perPurchase" value="51"></label>
         <label>Per period (ADA)<input name="perPeriod" value="100"></label>
@@ -76,17 +76,17 @@
         <button>Create</button>
       </form>
       <form data-action="mandateDeposit"><label>Deposit (ADA)<input name="ada" value="50"></label><button>Deposit</button></form>
-      <div id="mandate" class="empty">No mandate wallet yet.</div>
+      <div id="mandate" class="empty">No agent wallet yet.</div>
     </section>
 
     <section>
       <h2>4. Orders (conditional payments)</h2>
-      <p class="why">The agent locks price + 1% + 1% from the mandate wallet. Before the deadline the relayer releases it (it paid on Base) and the whole order goes to the pool. After the deadline anyone can refund it to the buyer; the relayer can cancel any time.</p>
+      <p class="why">The agent locks price + 1% + 1% from the agent wallet. Before the deadline the relayer releases it (it paid on Base) and the whole order goes to the pool. After the deadline anyone can refund it to the buyer; the relayer can cancel any time.</p>
       <form data-action="lock">
         <label>What<input name="what" value="a test API call"></label>
         <label>Price (ADA)<input name="price" value="5"></label>
         <label>Deadline in (minutes)<input name="deadlineMinutes" value="10"></label>
-        <button>Lock from the mandate wallet</button>
+        <button>Lock from the agent wallet</button>
       </form>
       <div id="orders" class="empty">—</div>
     </section>
