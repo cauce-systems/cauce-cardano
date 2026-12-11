@@ -86,7 +86,7 @@ UTxO's datum as `PoolDatum` itself:
 ```aiken
 type PoolDatum {
   shares: Int,     // total shares in circulation, > 0 after launch
-  outside: Int,    // recorded outside-Cardano balance, in lovelace, 0 <= outside <= outside_cap
+  outside: Int,    // recorded outside-Cardano balance, in lovelace, >= 0, capped by outside_cap when raised
   cauce_owed: Int, // Cauce fees held for the treasury, in lovelace, >= 0
 }
 ```
@@ -111,7 +111,8 @@ A payout's datum decides how much of it is Cauce's:
   transaction fails unless `0 <= cauce_fee <= ` the payout's lovelace (the
   relayer simply leaves such a payout out).
 - Otherwise (no datum, or another shape) all of it is the shareholders': a
-  donation.
+  donation. This includes a settlement payout whose datum is malformed and
+  doesn't decode as `Payout`: Cauce loses that fee, the investors never do.
 
 Anyone can send a payout with a made-up `cauce_fee`. That only gives Cauce the
 sender's own money, never the shareholders', because `cauce_fee` can't exceed
@@ -184,9 +185,12 @@ from tying up the pool UTxO with tiny sweeps. A sweep spends the pool UTxO,
 so it queues with deposits (#11 measured one accepted write per block); at
 1% per order that is one sweep per 1,000 ADA of orders.
 
-**The outside balance is bounded twice.** `O' <= outside_cap` at all times.
-And money that leaves the pool must be recorded in full: when `w > 0`,
-`O' = O + w` exactly, so a `Rebalance` that sends money out can't also write
+**The outside balance is bounded twice.** Every `Rebalance` that raises the
+outside balance checks `O' <= outside_cap` against the Settings in force.
+(If Settings later lowers the cap below the recorded `O`, nothing forces `O`
+down: the pool stays above the new cap until inbound rebalances bring it
+under, and until then no money can be sent out.) And money that leaves the
+pool must be recorded in full: when `w > 0`, `O' = O + w` exactly, so a `Rebalance` that sends money out can't also write
 the outside balance down. A single transaction can therefore move out at most
 `outside_cap - O`. Write-downs (reporting money spent on orders, or lost on
 Base) happen only in a `Rebalance` where nothing leaves (`w <= 0`). A report
@@ -196,9 +200,11 @@ can lower `V` but never raise it.
 continuing output must still exist. If most of the value is outside, a
 redemption waits until the relayer brings money back (Rebalance with `w < 0`).
 
-**A pool with `V == 0`** (all money lost outside and reported) accepts no
-deposits: they would divide by zero, and the shares in circulation would claim
-the depositor's money.
+**A pool with `V <= 0`** accepts no deposits: they would divide by zero, and
+the shares in circulation would claim the depositor's money. In practice rule
+5 keeps `B >= C + pool_min_ada` in every pool UTxO the validators produce, so
+`V >= pool_min_ada > 0` even when everything outside is written down; the
+check is defense in depth against a malformed pool UTxO.
 
 ## Validator rules
 
@@ -247,8 +253,8 @@ Then, per redeemer, using the [share math](#share-math):
 |---|---|
 | `Deposit` | No payout inputs. `V > 0`. `d > 0`. Exactly `m = floor(d * S / V) > 0` `"share"` minted. `S' = S + m`, `O' = O`, `C' = F`. |
 | `Redeem` | No payout inputs. Exactly `-m` `"share"` minted, `m > 0`. `S' = S - m > 0`. `p <= floor(m * V / S)`. `O' = O`, `C' = F`. |
-| `Rebalance { outside }` | `relayer` signed the transaction. Settings read only if `outside > O`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside <= outside_cap`. With `w = B_in - B_out`: if `w > 0`, `outside = O + w` and there are no payout inputs; if `w <= 0`, `outside <= O`. `S' = S`, `C' = F`. |
-| `PayTreasury` | No payout inputs. Nothing minted under `share_policy`. `t = B_in - B_out = C >= min_treasury_payout`. An output to `treasury` with at least `t` lovelace. `C' = 0`, `S' = S`, `O' = O`. |
+| `Rebalance { outside }` | `relayer` signed the transaction. Settings read only if `outside > O`. Nothing minted under `share_policy`. `O' = outside`, `0 <= outside`, and `outside <= outside_cap` whenever `outside > O`. With `w = B_in - B_out`: if `w > 0`, `outside = O + w` and there are no payout inputs; if `w <= 0`, `outside <= O`. `S' = S`, `C' = F`. |
+| `PayTreasury` | No payout inputs. Nothing minted under `share_policy`. `t = B_in - B_out = C >= min_treasury_payout`. An output to `treasury` (the full address, stake credential included) with at least `t` lovelace and an inline datum equal to the spent pool UTxO's own `OutputReference`. `C' = 0`, `S' = S`, `O' = O`. |
 
 `S' > 0` on Redeem keeps at least one share outstanding, so `V / S` stays
 defined. The launcher keeps its seed shares for this.
@@ -314,9 +320,18 @@ inputs pay that change output's min-ADA, so `w` isn't pushed above 0.
 | | |
 |---|---|
 | Inputs | Pool UTxO (`PayTreasury`). |
-| Outputs | Continuing pool UTxO with `cauce_owed` less lovelace and `cauce_owed = 0`. `cauce_owed` lovelace to `treasury`. |
+| Outputs | Continuing pool UTxO with `cauce_owed` less lovelace and `cauce_owed = 0`. `cauce_owed` lovelace to `treasury`, with the pool UTxO's `OutputReference` as its inline datum. |
 
 Anyone can submit it: the money can only go to the treasury.
+
+**The treasury output is tagged** with the pool UTxO it sweeps. Without the
+tag, two pools paying the same treasury (a relaunch, or a second pool) could
+be swept in one transaction with a single output of the larger amount, and
+the sender would keep the smaller one. Each pool UTxO has its own output
+reference, so one output can satisfy only one sweep. The tag is the bare
+`OutputReference`, not settlement's `Payout { ref, cauce_fee }`: the treasury
+is a key address that reads nothing, and a `cauce_fee` there would mean
+nothing.
 
 ## Invariants
 
@@ -328,13 +343,13 @@ Anyone can submit it: the money can only go to the treasury.
 | INV-P4 | A redemption pays at most `floor(m * V / S)`, only from the Cardano balance. | `inv_p4_redeem_pays_at_most_fair_value` |
 | INV-P5 | Deposits and redemptions never lower the value per share `V / S`. | `inv_p5_rounding_favors_pool` |
 | INV-P6 | A `Rebalance` that collects a released order and reports its price raises `V` by the pool fee without minting, so fees raise the value per share. | `inv_p6_fees_raise_share_value` |
-| INV-P7 | `0 <= outside <= outside_cap`. A Rebalance that sends money out raises `outside` by exactly that amount and can neither write it down nor collect payouts in the same transaction; one that sends nothing out can't raise it. | `inv_p7_outside_balance_capped` |
+| INV-P7 | `0 <= outside`, and a Rebalance that raises it keeps it `<= outside_cap`. A Rebalance that sends money out raises `outside` by exactly that amount and can neither write it down nor collect payouts in the same transaction; one that sends nothing out can't raise it. | `inv_p7_outside_balance_capped` |
 | INV-P8 | Only the relayer can Rebalance. | `inv_p8_rebalance_requires_relayer` |
 | INV-P9 | A payout at the pool address (any stake credential) can be spent only together with the pool UTxO under `Rebalance`. With `Deposit`, `Redeem` or `PayTreasury`, or without the pool UTxO, it fails. | `inv_p9_payouts_only_through_rebalance` |
 | INV-P10 | No deposit is accepted when `V <= 0`, and a redemption can't burn the last share. | `inv_p10_no_division_by_zero` |
 | INV-P11 | Cauce's fees are not part of `V`: collecting a payout raises `cauce_owed` by exactly its `cauce_fee` and the shares' value by the rest. A `cauce_fee` above the payout's lovelace, or negative, fails. | `inv_p11_cauce_fees_held_apart` |
 | INV-P12 | `B_out >= cauce_owed' + pool_min_ada` in every operation: no redemption or rebalance spends Cauce's money or the pool UTxO's own minimum. | `inv_p12_cauce_owed_always_backed` |
-| INV-P13 | `PayTreasury` pays only to `treasury`, exactly `cauce_owed`, and only when it is at least `min_treasury_payout`. | `inv_p13_treasury_paid_only_what_is_owed` |
+| INV-P13 | `PayTreasury` pays only to `treasury`, exactly `cauce_owed`, only when it is at least `min_treasury_payout`, and through an output tagged with the swept pool UTxO's reference, so one output can't pay two sweeps. | `inv_p13_treasury_paid_only_what_is_owed` |
 | INV-P14 | A `Rebalance` that doesn't raise `outside` works without the Settings reference input. One that raises it fails without it. | `inv_p14_settings_only_to_raise_outside` |
 | INV-P15 | The continuing pool output holds exactly lovelace and the pool NFT. Any other token in it fails. | `inv_p15_pool_utxo_holds_only_ada_and_nft` |
 
@@ -414,7 +429,13 @@ than the fair share, never pays more than the fair value, and never lowers
 ## Implementation
 
 - Validators: `on-chain/validators/pool.ak` (`pool`) and
-  `on-chain/validators/share.ak` (`share`) (Aiken).
+  `on-chain/validators/share.ak` (`share`) (Aiken), thin wrappers over
+  `on-chain/lib/cauce/pool.ak`, `on-chain/lib/cauce/share_policy.ak` and
+  the share math in `on-chain/lib/cauce/share_math.ak`.
+- Tests: `on-chain/lib/cauce/pool_test.ak` (INV-P1 … INV-P15 and the rules),
+  `share_policy_test.ak` (the `share` policy) and `share_math_test.ak`
+  (property tests for INV-P3, INV-P4, INV-P5, using `aiken-lang/fuzz`
+  v2.2.0, a test-only dependency).
 - Transactions: `off-chain/` (MeshJS), B-04 (#20).
 - Compiled validators: `blueprint/plutus.json`, titles `pool.pool.spend`
   and `share.share.mint`.

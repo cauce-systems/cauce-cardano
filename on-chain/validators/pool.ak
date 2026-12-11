@@ -1,16 +1,23 @@
-//// Liquidity pool: deposit, redeem, collect and rebalance.
-//// Spec: spec/pool.md. Skeleton: every path rejects until A-03 (#11)
-//// implements it.
+//// Liquidity pool: deposit, redeem, rebalance and pay the treasury.
+//// Spec: spec/pool.md. The rules live in cauce/pool (tests in
+//// cauce/pool_test); this validator only hands them the transaction.
 
 use aiken/crypto.{VerificationKeyHash}
 use cardano/address.{Address}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{OutputReference, Transaction, placeholder}
-use cauce/types.{Deposit, PayTreasury, PoolRedeemer, Rebalance, Redeem}
+use cardano/transaction.{OutputReference, Transaction}
+use cauce/fixtures
+use cauce/pool as rules
+use cauce/pool_fixtures.{
+  ada, output_to, payout_input, payout_ref, pool_address, pool_datum, pool_input,
+  pool_output, pool_ref, relayer, share_policy, shares, tagged, treasury, tx,
+  wallet, wallet_input,
+}
+use cauce/types.{Deposit, PoolRedeemer, Rebalance, Redeem}
 
 // The datum is `Data`, not `PoolDatum`: payouts waiting at the pool address
-// carry any datum (settlement tags them with an output reference). The pool
-// UTxO's datum is decoded as `PoolDatum` inside the validator.
+// carry any datum (settlement tags them with a `Payout`). The pool UTxO's
+// inline datum is decoded as `PoolDatum` in cauce/pool.
 validator pool(
   settings_policy: PolicyId,
   share_policy: PolicyId,
@@ -20,15 +27,18 @@ validator pool(
   spend(
     _datum: Option<Data>,
     redeemer: PoolRedeemer,
-    _own_ref: OutputReference,
-    _tx: Transaction,
+    own_ref: OutputReference,
+    tx: Transaction,
   ) {
-    when redeemer is {
-      Deposit -> fail @"pool: Deposit not implemented (#11)"
-      Redeem -> fail @"pool: Redeem not implemented (#11)"
-      Rebalance { .. } -> fail @"pool: Rebalance not implemented (#11)"
-      PayTreasury -> fail @"pool: PayTreasury not implemented (#11)"
-    }
+    rules.spend(
+      settings_policy,
+      share_policy,
+      relayer,
+      treasury,
+      redeemer,
+      own_ref,
+      tx,
+    )
   }
 
   else(_) {
@@ -37,34 +47,106 @@ validator pool(
 }
 
 // --------------------------------- TESTS --------------------------------------
-// The skeleton rejects every path. #11 replaces these with the INV-Pn tests
-// named in spec/pool.md.
+// The rules are tested in cauce/pool_test. These check the wiring: the
+// validator's parameters reach the rules in the right order.
 
-fn run(redeemer: PoolRedeemer) -> Bool {
+fn run(redeemer: PoolRedeemer, transaction: Transaction) -> Bool {
   pool.spend(
-    #"00",
-    #"01",
-    #"02",
-    address.from_verification_key(#"03"),
+    fixtures.settings_policy,
+    share_policy,
+    relayer,
+    treasury(),
     None,
     redeemer,
-    OutputReference { transaction_id: #"00", output_index: 0 },
-    placeholder,
+    pool_ref,
+    transaction,
   )
 }
 
-test skeleton_rejects_deposit() fail {
-  run(Deposit)
+test validator_accepts_a_deposit() {
+  run(
+    Deposit,
+    tx(
+      [
+        pool_input(100 * ada, pool_datum(100 * ada, 0, 0)),
+        wallet_input(60 * ada),
+      ],
+      [
+        pool_output(150 * ada, pool_datum(150 * ada, 0, 0)),
+        output_to(wallet(), shares(50 * ada)),
+      ],
+      shares(50 * ada),
+      [],
+      [],
+    ),
+  )
 }
 
-test skeleton_rejects_redeem() fail {
-  run(Redeem)
+test validator_accepts_the_relayer() {
+  run(
+    Rebalance { outside: 0 },
+    tx(
+      [pool_input(100 * ada, pool_datum(100 * ada, 0, 0))],
+      [pool_output(100 * ada, pool_datum(100 * ada, 0, 0))],
+      assets.zero,
+      [relayer],
+      [],
+    ),
+  )
 }
 
-test skeleton_rejects_rebalance() fail {
-  run(Rebalance { outside: 0 })
+/// The relayer collects a tagged release: both the pool UTxO and the payout
+/// pass through the validator.
+test validator_collects_a_payout() {
+  let payout = payout_input(0, pool_address(), 10_200_000, tagged(100_000))
+  let transaction = tx(
+    [pool_input(100 * ada, pool_datum(100 * ada, 0, 0)), payout],
+    [pool_output(110_200_000, pool_datum(100 * ada, 0, 100_000))],
+    assets.zero,
+    [relayer],
+    [],
+  )
+  let unit: Data = Void
+  and {
+    run(Rebalance { outside: 0 }, transaction),
+    pool.spend(
+      fixtures.settings_policy,
+      share_policy,
+      relayer,
+      treasury(),
+      Some(unit),
+      Rebalance { outside: 0 },
+      payout_ref(0),
+      transaction,
+    ),
+  }
 }
 
-test skeleton_rejects_pay_treasury() fail {
-  run(PayTreasury)
+test validator_accepts_a_redemption() {
+  run(
+    Redeem,
+    tx(
+      [pool_input(100 * ada, pool_datum(100 * ada, 0, 0))],
+      [
+        pool_output(90 * ada, pool_datum(90 * ada, 0, 0)),
+        output_to(wallet(), assets.from_lovelace(10 * ada)),
+      ],
+      shares(-10 * ada),
+      [],
+      [],
+    ),
+  )
+}
+
+test validator_rejects_anyone_else() fail {
+  run(
+    Rebalance { outside: 0 },
+    tx(
+      [pool_input(100 * ada, pool_datum(100 * ada, 0, 0))],
+      [pool_output(100 * ada, pool_datum(100 * ada, 0, 0))],
+      assets.zero,
+      [#"0f000000000000000000000000000000000000000000000000000000"],
+      [],
+    ),
+  )
 }
