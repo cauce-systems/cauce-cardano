@@ -40,5 +40,12 @@ deploy-settings: _install
 check-settings policy: _install
     @npm run --silent check-settings -- {{policy}}
 
+# The test bench (#60): a local page on http://127.0.0.1:5180 that runs every
+# transaction by hand, on the devnet ../.env names or on preprod with the
+# MNEMONIC and DEMETER_API_KEY in .env.local. Never starts a devnet. See
+# bench/README.md. Not part of build or test.
+bench: _install
+    @npm run --silent bench
+
 clean:
     @rm -rf node_modules dist

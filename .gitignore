@@ -47,3 +47,5 @@ on-chain/plutus.json
 
 # Relayer runtime state
 off-chain/relayer-ledger.json
+# The test bench's saved instance per public network (off-chain/bench)
+off-chain/.bench/
