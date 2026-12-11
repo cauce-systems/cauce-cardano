@@ -21,7 +21,7 @@
 //      and counts against the daily cap. If the release can't land before the
 //      deadline the order is "lost": the buyer refunds and the pool absorbs it.
 
-import { type Ledger, type LedgerEntry, spentInLastDay } from "./ledger.js";
+import { type Ledger, type LedgerEntry, RESPONSE_LIMIT, spentInLastDay } from "./ledger.js";
 import { type OffchainOrder, usdToAtomic } from "./order.js";
 
 export type OutRef = { txHash: string; outputIndex: number };
@@ -43,8 +43,8 @@ export type RelayerDeps = {
   listOrders(): Promise<SeenOrder[]>;
   /** The off-chain order behind an `order_hash`, if the relayer was told about it. */
   lookup(orderHash: string): OffchainOrder | undefined;
-  /** Pay on Base. Throws if the payment didn't happen. `txHash` is 0x-prefixed. */
-  pay(order: OffchainOrder): Promise<{ txHash: string }>;
+  /** Pay on Base. Throws if the payment didn't happen. `txHash` is 0x-prefixed; `response` is what the API answered. */
+  pay(order: OffchainOrder): Promise<{ txHash: string; response?: string }>;
   /** Release on Cardano with the Base tx hash (64 hex chars, no 0x). */
   release(ref: OutRef, baseTxHash: string): Promise<{ txHash: string }>;
   cancel(ref: OutRef): Promise<{ txHash: string }>;
@@ -128,6 +128,7 @@ export class Relayer {
       amount: amount.toString(),
       utxo: key(order.ref),
       ...(previous?.baseTxHash ? { baseTxHash: previous.baseTxHash } : {}),
+      ...(previous?.response !== undefined ? { response: previous.response } : {}),
       ...extra,
       updatedAt: this.deps.now(),
     };
@@ -178,8 +179,11 @@ export class Relayer {
 
     this.entry(order, "paying", amount);
     let baseTx: string;
+    let response: string | undefined;
     try {
-      baseTx = strip0x((await deps.pay(off)).txHash);
+      const paid = await deps.pay(off);
+      baseTx = strip0x(paid.txHash);
+      response = paid.response?.slice(0, RESPONSE_LIMIT);
     } catch (error) {
       const note = error instanceof Error ? error.message : String(error);
       const { maybePaid, txHash } = error as { maybePaid?: boolean; txHash?: string };
@@ -193,14 +197,15 @@ export class Relayer {
       this.entry(order, "failed", amount, { note, ...(txHash ? { baseTxHash: strip0x(txHash) } : {}) });
       return this.cancelAfterFailure(order, amount, txHash ? "paid-but-seller-failed" : "payment-failed");
     }
-    this.entry(order, "paid", amount, { baseTxHash: baseTx });
+    this.entry(order, "paid", amount, { baseTxHash: baseTx, ...(response !== undefined ? { response } : {}) });
     return this.releaseWithRetry(order, amount, baseTx);
   }
 
   private async cancelAfterFailure(order: SeenOrder, amount: bigint, why: string): Promise<string> {
     try {
       const { txHash } = await this.deps.cancel(order.ref);
-      this.entry(order, "cancelled", amount, { cardanoTxHash: txHash, note: why });
+      const cause = this.deps.ledger.get(order.orderHash)?.note;
+      this.entry(order, "cancelled", amount, { cardanoTxHash: txHash, note: cause ? `${why}: ${cause}` : why });
       return `cancelled:${why}`;
     } catch {
       // Still "failed": the buyer refunds after the deadline, and the next tick tries again.

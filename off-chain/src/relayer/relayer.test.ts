@@ -76,6 +76,16 @@ describe("relayer tick", () => {
     expect(ledger.get(orderHash(off))?.state).toBe("released");
   });
 
+  it("keeps what the paid API answered, so the buyer gets the purchase", async () => {
+    const off = offchain("q1");
+    const { relayer, ledger } = setup([seen(off)], [off], {
+      pay: async () => ({ txHash: "0x" + "b".repeat(64), response: '{"item":"coffee"}' }),
+    });
+    await relayer.tick();
+    expect(ledger.get(orderHash(off))?.state).toBe("released");
+    expect(ledger.get(orderHash(off))?.response).toBe('{"item":"coffee"}');
+  });
+
   it("leaves an order it has no quote for alone", async () => {
     const off = offchain("q1");
     const { relayer, calls } = setup([seen(off)], []);

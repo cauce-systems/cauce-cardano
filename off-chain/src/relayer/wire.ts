@@ -24,6 +24,9 @@ export class OrderBook {
   get(hash: string): OffchainOrder | undefined {
     return this.orders.get(hash);
   }
+  has(hash: string): boolean {
+    return this.orders.has(hash);
+  }
   get size(): number {
     return this.orders.size;
   }
@@ -64,7 +67,7 @@ export function wireRelayer(o: WireOptions): Relayer {
       };
       // Throws a PayError, which says whether money may have left (maybePaid) and the tx if known.
       const r = await payX402(order.resource, o.evmPrivateKey, limits);
-      return { txHash: r.txHash };
+      return { txHash: r.txHash, response: typeof r.body === "string" ? r.body : JSON.stringify(r.body) };
     },
     release: (ref, baseTxHash) =>
       releaseOrder({ chain: o.chain, deployment: o.deployment, relayer: o.relayerWallet, order: ref, baseTxHash }),

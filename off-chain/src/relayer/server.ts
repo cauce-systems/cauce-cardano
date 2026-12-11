@@ -22,6 +22,16 @@ export function createIntake(book: OrderBook, ledger: Ledger): Express {
     }
   });
 
+  // One order: has the relayer been told about it, and what is its state. The buyer's MCP polls this.
+  app.get("/orders/:hash", (req, res) => {
+    const hash = req.params.hash ?? "";
+    if (!/^[0-9a-f]{64}$/.test(hash)) {
+      res.status(400).json({ error: "order hash must be 64 hex characters" });
+      return;
+    }
+    res.json({ registered: book.has(hash), entry: ledger.get(hash) ?? null });
+  });
+
   // What the relayer did, for the dashboard and for debugging.
   app.get("/status", (_req, res) => {
     res.json({ registered: book.size, ledger: ledger.all() });
