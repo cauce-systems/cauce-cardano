@@ -247,6 +247,12 @@ export class Relayer {
         return "released";
       } catch (error) {
         last = error instanceof Error ? error.message : String(error);
+        // The order is gone when we retry: our own earlier attempt most likely landed and only our
+        // view of it failed (a slow indexer). It is paid on Base, so calling it lost would be wrong.
+        if (attempt > 1 && /No order at/.test(last)) {
+          this.entry(order, "released", amount, { note: "the order was gone on retry: an earlier release attempt most likely landed; check the chain" });
+          return "released:unverified";
+        }
         if (attempt < this.config.releaseAttempts) await sleep(this.config.retryDelayMs);
       }
     }

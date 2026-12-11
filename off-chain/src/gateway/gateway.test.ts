@@ -281,6 +281,26 @@ describe("gateway: claiming in batches", () => {
     expect((await t.gw.claimDue())[0]?.outcome).toBe("claimed");
   });
 
+  it("two claim passes at once make one claim: the loop and a manual call must not race on the same tab", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const t = setup({
+      claim: async (_v, amount) => {
+        await gate;
+        t.chain.tab = { ...t.chain.tab!, tab: { ...t.chain.tab!.tab, claimed: amount } };
+        return { txHash: "dd".repeat(32) };
+      },
+    });
+    await get(t.gw, "/g/weather/a", headers(6n * ADA));
+    const first = t.gw.claimDue();
+    const second = t.gw.claimDue();
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    expect(a).toEqual(b); // the second call gets the first pass's answer
+    expect(a[0]?.outcome).toBe("claimed");
+    expect(await t.gw.claimDue()).toEqual([]); // and a later pass finds nothing left
+  });
+
   it("claims for a tab paying the pool without taking a fee out of the payout", async () => {
     const t = setup();
     t.chain.tab!.tab.payee = pool;
