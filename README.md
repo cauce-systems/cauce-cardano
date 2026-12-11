@@ -386,6 +386,18 @@ The demo buys from our own x402 seller (`off-chain/src/base/seller.ts`), which c
 
 Payments are `exact` x402 v2. The payer needs test USDC but no ETH: the facilitator at `x402.org/facilitator` submits the transfer.
 
+## Demo setup: the API gateway (prepaid tabs)
+
+A provider's API can be sold per call through the gateway (`off-chain/src/gateway/`). An agent opens a prepaid tab on Cardano, signs a cumulative voucher for each call, and the gateway forwards the call and later claims the vouchers in batches (5 ADA, or an hour before the tab expires).
+
+```bash
+# routes.json: [{ "id": "weather", "upstream": "https://api.example.com/v1", "priceLovelace": "1000000", "payee": "addr..." }]
+cd off-chain
+CAUCE_DEPLOYMENT=deployment.json GATEWAY_ROUTES=routes.json npx tsx src/gateway/cli.ts
+```
+
+Call `GET /g/<route id>/<path>` with no voucher to get a `402` and the price. With a tab, send `X-Cauce-Tab: <txHash>#<index>` and `X-Cauce-Voucher: <cumulative lovelace>:<signature>` (`voucherHeaders` in `src/gateway/client.ts` builds them). The gateway keeps the newest voucher and what was served in `gateway.db` (SQLite).
+
 ## Built during the hackathon
 
 The first commit, `94e5669` ("chore: scaffold project with cardano-init"), is
