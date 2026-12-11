@@ -428,6 +428,26 @@ Call `GET /g/<route id>/<path>` with no voucher to get a `402` and the price. Wi
 
 The MCP server can use tabs too: for an API that lists `tab` in its payment modes, `open_tab` prepays a balance from the agent's wallet (its caps apply) and `call_api` makes each call through the gateway, signing the next cumulative voucher. The agent never sets a price: it comes from the gateway's route.
 
+## Run the whole stack
+
+One command starts everything on a local devnet: Cauce (Settings, a 100 ADA pool, the settlement contract), the agent's wallet with its caps, a provider's API (paid per call in USDC on Base Sepolia, and through a prepaid tab), the relayer, the gateway and the MCP server.
+
+```bash
+just -f devnet/Justfile dev                                  # a devnet, in its own terminal
+export EVM_KEY_FILE=/path/to/key                             # a 0x Base Sepolia key with test USDC, outside the repo
+just -f off-chain/Justfile stack                             # start the stack and print how to connect Claude
+just -f off-chain/Justfile stack-smoke                       # or: drive it end to end like an agent and exit
+```
+
+`stack` prints a `claude mcp add --transport http …` line: run it, then ask Claude to search for a weather API, quote it and buy it, or to open a tab and make calls. `stack-smoke` does the whole story in about a minute and checks each step:
+
+1. The agent searches, gets a quote in ADA and buys one call. The relayer pays the provider in USDC on Base Sepolia and the agent gets the answer.
+2. The pool's value rises by exactly the pool fee, and Cauce's share is set aside.
+3. The agent opens a prepaid tab from its wallet, makes six calls through the gateway, and one batched claim pays the provider.
+4. A purchase whose provider goes down is cancelled and the money comes back, with no payment on Base.
+
+One purchase spends the API's price in test USDC (0.80 by default; `PRICE_USD` changes it). On a devnet, tabs last minutes, not hours, because a young devnet's time horizon is short.
+
 ## Built during the hackathon
 
 The first commit, `94e5669` ("chore: scaffold project with cardano-init"), is

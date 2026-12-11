@@ -60,5 +60,19 @@ check-cauce: _install
 bench: _install
     @npm run --silent bench
 
+# The whole stack from one command, on the devnet ../.env names (start it with
+# `just -f devnet/Justfile dev`): Cauce, the agent's wallet, the provider's API,
+# the relayer, the gateway and the MCP server over HTTP. Prints how to connect
+# Claude to it. Needs EVM_KEY_FILE (a 0x Base Sepolia key with test USDC).
+# Not part of build or test.
+stack: _install
+    npx tsx src/stack/cli.ts serve
+
+# Run that stack and drive it end to end the way an agent would: buy a call paid
+# on Base, check the pool's books, use a prepaid tab, and refund a failed
+# purchase. Exits non-zero if anything differs.
+stack-smoke: _install
+    npx tsx src/stack/cli.ts smoke
+
 clean:
     @rm -rf node_modules dist
