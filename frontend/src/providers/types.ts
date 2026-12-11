@@ -62,7 +62,7 @@ export interface Tab {
   voucherLovelace: bigint;
   // The datum's `claimed`.
   claimedLovelace: bigint;
-  // What the tab UTxO can still pay: v_in - reserve. The gateway serves a call
+  // What the tab UTxO can still pay: v_in - tab_reserve - fees. The gateway serves a call
   // only while voucher - claimed stays within it.
   claimableLovelace: bigint;
   // POSIX ms. Claims only before it.

@@ -1,9 +1,12 @@
 # Providers adapter
 
 The dashboard's API providers screen (`#/providers`) reads paid calls and
-earnings only through `ProvidersAdapter` (`types.ts`). Today it runs on a mock
-(`mock.ts`) with sample numbers. This page is for whoever wires the real source
-once the API gateway (#21) and the prepaid tab (#10) run on preprod.
+earnings only through `ProvidersAdapter` (`types.ts`). Two implement it:
+`gateway.ts`, the API gateway's records checked against the settlement
+contract on the chain, and `mock.ts`, sample numbers labelled "Sample data".
+`index.ts` picks one (`select.ts`): the real one when the root `.env` has a
+`GATEWAY_URL` and the blueprint has `settlement.settlement.spend`, the mock
+otherwise.
 
 ## Where each number comes from
 
@@ -15,7 +18,7 @@ Per tab (spec/settlement.md › Prepaid tab):
 | Claimed | the tab datum's `claimed` | on-chain, so it can be checked |
 | Received | sum of the `Claim` payouts to the payee | `delta - fee(delta, cauce_fee_bps)` per claim |
 | Unclaimed | earned − claimed | what the next batch claim will collect |
-| Claimable | the tab UTxO's value minus the 2 ADA reserve | the gateway never serves past it |
+| Claimable | the tab UTxO's value minus the 3 ADA reserve and the fees it owes | the gateway never serves past it |
 | Paid calls, recent calls | the gateway's table of served calls | chain state can't tell calls apart (#21) |
 
 A provider's figures are the sums over its tabs. `adapterContract.ts` checks
@@ -31,35 +34,41 @@ chain couldn't have produced.
 | `format.ts` | "12 min ago", "in 10 h", short tab ids |
 | `errors.ts` | `ProviderNotFoundError` |
 | `adapterContract.ts` | The vitest suite every adapter must pass |
+| `gateway.ts` | The real adapter: gateway `/ledger` plus the chain |
+| `chain/` | Chain reads for it: `reader.ts` (devnet / Blockfrost / Koios, per `../config.ts`), `datums.ts` (Tab and Settings datums), `plutusData.ts` (CBOR), `address.ts` (bech32) |
 | `mock.ts` | The sample adapter: seeded, follows the tab rules, claims in batches of 100 ADA or more |
-| `index.ts` | Picks the adapter. The only file that names an implementation |
+| `select.ts`, `index.ts` | Which adapter runs. `index.ts` is the only file that names an implementation |
 
-## Wiring the real adapter
+## How the real adapter reads
 
-1. Write `gateway.ts` exporting `createGatewayProviders(...)`: ProvidersAdapter.
-   - Ask the gateway (#21) for its providers, the newest voucher per tab, its
-     served calls and the claims it submitted. The gateway's URL goes in the
-     root `.env` as a new key, blank meaning "not running" (golden rule 3).
-   - Read each tab UTxO at the `settlement` address (title
-     `settlement.settlement.spend` in `blueprint/plutus.json`, never from
-     `on-chain/`) through `chain.provider` from `../config.ts`, and take
-     `claimed`, `expiry` and the claimable balance from it, not from the
-     gateway.
-   - Check what the gateway says against the chain before showing it: the
-     newest voucher is at least `claimed`, and voucher − claimed fits the
-     claimable balance. A tab that fails the check is the gateway's bug; show
-     the chain's numbers.
-   - `cauceFeeBps` comes from the Settings UTxO (`current.cauce_fee_bps`).
-2. `getProvider(id)`: throw `ProviderNotFoundError` for an unknown id. Keep
-   `recentCalls` to the newest `RECENT_LIMIT`.
-3. `explorerUrl`: Cardanoscan for preprod
-   (`https://preprod.cardanoscan.io/transaction/<hash>`), `undefined` on devnet.
-4. Run the contract against it: a `gateway.test.ts` that calls
-   `providersAdapterContract("gateway", setup)` with a devnet, the gateway and
-   a few paid calls.
-5. In `index.ts`, use it when the gateway's URL is set and the blueprint has
-   the settlement validator, and keep the mock as the fallback so the screen
-   degrades instead of breaking (golden rule 2). `source: "chain"` hides the
-   "Sample data" notice and badges.
+1. `GET <GATEWAY_URL>/ledger` (off-chain/src/gateway): routes (one per
+   provider), each with its paid calls (count, the newest 20, per hour for 8
+   days) and, per tab, the newest voucher. It also names the settlement and
+   Settings addresses it claims on. The adapter refuses them unless they are
+   scripts with the hashes the gateway names, on the network the dashboard
+   reads.
+2. Through the provider `../config.ts` picks: the tab UTxOs at the settlement
+   address (`claimed`, `fees`, `expiry`, balance), the Settings UTxO (the one
+   holding the Settings NFT: `cauce_fee_bps`), and, per tab, the transactions
+   back from its UTxO to its opening: each step is a claim (`delta` = the rise
+   in `claimed`, Cauce's fee = the rise in `fees`).
+3. The check: a tab's newest voucher must be at least `claimed` and
+   voucher − claimed must fit what the tab can pay (balance − 3 ADA reserve −
+   fees). A tab that fails is shown with the chain's numbers (earned =
+   claimed) and its calls are left out.
+4. A tab belongs to the route that pays its payee. Closed tabs are gone from
+   the chain, so they leave the totals; paid calls still count every call.
 
-The screen doesn't change.
+`explorerUrl` links Cardanoscan for preprod, preview and mainnet; nothing on
+the devnet.
+
+## Running it against the devnet
+
+```bash
+just -f devnet/Justfile dev                  # a devnet, INDEXER_URL in .env
+just -f off-chain/Justfile gateway-devnet    # a gateway with calls and a claim, GATEWAY_URL in .env
+just frontend                                # #/providers shows them
+```
+
+`gateway.devnet.test.ts` runs the contract against them when both URLs are in
+`.env` (it skips otherwise).
