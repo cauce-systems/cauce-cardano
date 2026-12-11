@@ -40,6 +40,9 @@ export const SHARE_TOKEN_NAME_HEX = "7368617265";
 /** The pool UTxO's own minimum lovelace, never owed to Cauce (`pool_min_ada`). */
 export const POOL_MIN_ADA = 2_000_000n;
 
+/** The most payouts one rebalance collects, so it stays within the transaction limits. */
+export const MAX_PAYOUTS_PER_REBALANCE = 10;
+
 /** Cauce's fees go to the treasury only once they reach this (`min_treasury_payout`). */
 export const MIN_TREASURY_PAYOUT = 10_000_000n;
 
@@ -74,10 +77,13 @@ export function decodePoolDatum(cbor: string): PoolDatum {
  * The `cauce_fee` of a payout's inline `Payout { ref, cauce_fee }` datum, the
  * way the pool reads it: 0 when there's no datum or it has another shape (a
  * donation). Null when the fee is out of `[0, lovelace]`: the pool validator
- * would fail, so the relayer leaves that payout out.
+ * would fail, so the relayer leaves that payout out. Null too for a payout
+ * whose datum is held only by its hash: it can't be spent without the datum.
  */
 export function payoutCauceFee(utxo: UTxO): bigint | null {
-  if (!utxo.output.plutusData) return 0n;
+  // A datum held only by hash can't be spent without the datum itself, which
+  // we don't have: leave it out, or every collect would fail to build.
+  if (!utxo.output.plutusData) return utxo.output.dataHash ? null : 0n;
   let d: JsonData;
   try {
     d = deserializeDatum<JsonData>(utxo.output.plutusData);
@@ -197,7 +203,7 @@ export type PoolState = {
   value: bigint;
   /** Payouts waiting at the pool address that the relayer can collect. */
   payouts: PoolPayout[];
-  /** UTxOs at the pool address the pool would refuse to collect (fee out of range). */
+  /** UTxOs at the pool address we can't collect (fee out of range, or a datum held by hash). */
   refused: UTxO[];
 };
 
@@ -357,8 +363,11 @@ export function redeemParts(p: { deployment: CauceDeployment; pool: PoolState; s
 /**
  * Rebalance (relayer only). Two kinds, never mixed (spec › Rebalance):
  *
- * - inbound (`sendOut` 0): collect `collect` payouts, and lower `outside` to
- *   what is still outside Cardano. Optionally bring `bringBack` lovelace back
+ * - inbound (`sendOut` 0): collect `collect` payouts, and set `outside` to
+ *   what is still outside Cardano (it can only fall). `newOutside` is required
+ *   when collecting: a released order's price sits in `outside` until the
+ *   relayer reports it spent, so collecting it without lowering `outside`
+ *   would count it twice in V. Optionally bring `bringBack` lovelace back
  *   from the relayer's own funds.
  * - outbound (`sendOut` > 0): send `sendOut` lovelace to the relayer to fund
  *   Base; `outside` rises by exactly that. No payouts, and Settings is read
@@ -379,6 +388,19 @@ export function rebalanceParts(p: {
   const d = pool.datum;
   const collect = p.collect ?? [];
   const sendOut = p.sendOut ?? 0n;
+  const relayerHash = deserializeAddress(p.relayerAddress).pubKeyHash;
+  if (relayerHash !== deployment.relayer) {
+    throw new Error("Only the relayer can rebalance: that address's key isn't this pool's relayer");
+  }
+  if (collect.length > MAX_PAYOUTS_PER_REBALANCE) {
+    throw new Error(`Collect at most ${MAX_PAYOUTS_PER_REBALANCE} payouts per rebalance`);
+  }
+  if (collect.length > 0 && sendOut === 0n && p.newOutside === undefined) {
+    throw new Error(
+      "Say what is still outside Cardano (newOutside) when collecting payouts: " +
+        "a released order's price must leave outside as it comes in, or the pool counts it twice",
+    );
+  }
   const bringBack = p.bringBack ?? 0n;
   if (sendOut < 0n || bringBack < 0n) throw new Error("Amounts must not be negative");
   if (sendOut > 0n && (collect.length > 0 || bringBack > 0n)) {

@@ -207,7 +207,8 @@ describe.runIf(onDevnet).sequential("settlement and pool builders on the devnet"
     report("gift", gift);
     pool = await fetchPool(provider, deployment);
     const before = pool;
-    const inbound = await rebalancePool({ chain, deployment, relayer, collect: "all" });
+    // Nothing was outside yet, so nothing to report as spent.
+    const inbound = await rebalancePool({ chain, deployment, relayer, collect: "all", newOutside: 0n });
     report("rebalance in", inbound);
     pool = await fetchPool(provider, deployment);
     const collected = before.payouts.reduce((s, p) => s + lovelaceOf(p.utxo), 0n);

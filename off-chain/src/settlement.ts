@@ -148,10 +148,16 @@ export function addressFromData(d: JsonData, networkId: 0 | 1): string {
 
 function outRefFromData(d: JsonData | undefined): TabId {
   const [hash, index] = constr(d, 0, 2, "An output reference");
-  return { txHash: bytes(hash, "A transaction id", 32), outputIndex: Number(int(index, "An output index")) };
+  return { txHash: bytes(hash, "A transaction id"), outputIndex: Number(int(index, "An output index")) };
 }
 
-/** Decode a settlement UTxO's inline datum (CBOR hex) as an `Order` or a `Tab`. Throws otherwise. */
+/**
+ * Decode a settlement UTxO's inline datum (CBOR hex) as an `Order` or a `Tab`,
+ * as loosely as the validator does: byte strings of any length, so a
+ * malformed order or tab can still be refunded, cancelled or closed (the
+ * validator pays a malformed tab back to its owner). Throws otherwise.
+ * Addresses must hold 28-byte credentials, or they have no bech32 form.
+ */
 export function decodeSettlementDatum(
   cbor: string,
   networkId: 0 | 1,
@@ -163,7 +169,7 @@ export function decodeSettlementDatum(
       kind: "order",
       order: {
         buyer: addressFromData(buyer, networkId),
-        orderHash: bytes(hash, "order_hash", 32),
+        orderHash: bytes(hash, "order_hash"),
         price: int(price, "price"),
         deadline: int(deadline, "deadline"),
       },
@@ -174,7 +180,7 @@ export function decodeSettlementDatum(
     kind: "tab",
     tab: {
       owner: addressFromData(owner, networkId),
-      agentVkey: bytes(vkey, "agent_vkey", 32),
+      agentVkey: bytes(vkey, "agent_vkey"),
       payee: addressFromData(payee, networkId),
       tabId: outRefFromData(tabId),
       claimed: int(claimed, "claimed"),
@@ -256,14 +262,21 @@ export type SettlementDeployment = {
 /**
  * Lock an order from any key wallet (the mandate wallet has its own lock:
  * `lockOrderParts`): pay `lovelace` into settlement with an inline `Order`.
- * Refuses a buyer that isn't a key address and less than price plus both fees.
+ * Refuses a buyer that isn't a key address, a price that isn't positive or is
+ * over the cap, a deadline already past, and less than price plus both fees.
  */
 export function lockParts(p: {
   settlementAddress: string;
   order: OrderDatum;
   lovelace: bigint;
   settings: CauceSettings;
+  now: number;
 }): PartEntry[] {
+  if (!isKeyAddress(p.order.buyer)) {
+    throw new Error("The order's buyer must be a key address: a refund to a script could never be spent");
+  }
+  if (p.order.price <= 0n) throw new Error("The order's price must be positive");
+  if (p.order.deadline <= BigInt(p.now)) throw new Error("The order's deadline has already passed");
   const least = p.order.price + feeOf(p.order.price, p.settings.poolFeeBps) + feeOf(p.order.price, p.settings.cauceFeeBps);
   if (p.order.price > p.settings.maxOrderPrice) {
     throw new Error(`The price is over the cap of ${p.settings.maxOrderPrice} lovelace`);
@@ -371,7 +384,9 @@ export function openTabParts(p: {
   payee: string;
   balance: bigint;
   expiry: bigint;
+  now: number;
 }): PartEntry[] {
+  if (p.expiry <= BigInt(p.now)) throw new Error("The tab's expiry has already passed: no one could claim from it");
   if (!isKeyAddress(p.owner)) throw new Error("The tab's owner must be a key address");
   if (!isKeyAddress(p.payee) && p.payee !== p.deployment.poolAddress) {
     throw new Error("The tab's payee must be a key address or the pool address");
@@ -435,10 +450,19 @@ export function claimParts(p: {
 }): PartEntry[] {
   const { tab, deployment } = p;
   if (!/^[0-9a-f]{128}$/.test(p.signature)) throw new Error("The voucher signature must be 64 bytes of hex");
+  if (!isKeyAddress(tab.tab.payee) && tab.tab.payee !== deployment.poolAddress) {
+    throw new Error("This tab's payee is a script other than the pool: it can only be closed");
+  }
+  if (tab.tab.claimed < 0n || tab.tab.fees < 0n) throw new Error("This tab is malformed: it can only be closed");
+  if (!/^[0-9a-f]{64}$/.test(tab.tab.agentVkey)) {
+    throw new Error("This tab's agent key isn't 32 bytes, so no voucher can pass: it can only be closed");
+  }
   const split = claimSplit(tab.tab, p.amount, p.settings.cauceFeeBps, deployment.poolAddress);
   if (split.delta <= 0n) {
     throw new Error(`The voucher (${p.amount}) isn't above what was already claimed (${tab.tab.claimed})`);
   }
+  // Policy, not a chain rule: the ledger's minimum is about 1.2 ADA, and the
+  // spec's claim batching waits for more (spec › Claim batching).
   if (split.out < FEE_ENVELOPE) {
     throw new Error(
       `This claim pays the payee ${split.out} lovelace, under ${FEE_ENVELOPE}: wait for more vouchers`,

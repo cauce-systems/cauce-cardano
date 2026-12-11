@@ -138,6 +138,14 @@ describe("settlement data", () => {
     }
   });
 
+  it("reads a malformed order or tab as the validator does, so it can still be settled", () => {
+    const odd = { ...ORDER, orderHash: "0d" };
+    expect(decodeSettlementDatum(serializeData(mConStr0([addressToData(BUYER), "0d", 5n, 9n])), 0)).toEqual({
+      kind: "order",
+      order: { ...odd, price: 5n, deadline: 9n },
+    });
+  });
+
   it("sorts settlement UTxOs into orders, tabs, and what it can't read", () => {
     const stray = utxo("0c", 0, SETTLEMENT, 2_000_000n, mConStr0([1n]));
     const elsewhere = utxo("0d", 0, POOL, 2_000_000n, orderDatumToData(ORDER));
@@ -163,12 +171,12 @@ describe("validity windows", () => {
 describe("orders", () => {
   it("locks price plus both fees, and refuses less or a price over the cap", () => {
     const least = 10_000_000n + 2n * feeOf(10_000_000n, 100n);
-    const parts = lockParts({ settlementAddress: SETTLEMENT, order: ORDER, lovelace: least, settings: LAUNCH_SETTINGS });
+    const parts = lockParts({ settlementAddress: SETTLEMENT, order: ORDER, lovelace: least, settings: LAUNCH_SETTINGS, now: NOW });
     expect(outputsOf(parts)).toEqual([
       { address: SETTLEMENT, lovelace: least, datum: serializeData(orderDatumToData(ORDER)) },
     ]);
     expect(() =>
-      lockParts({ settlementAddress: SETTLEMENT, order: ORDER, lovelace: least - 1n, settings: LAUNCH_SETTINGS }),
+      lockParts({ settlementAddress: SETTLEMENT, order: ORDER, lovelace: least - 1n, settings: LAUNCH_SETTINGS, now: NOW }),
     ).toThrow(/at least/);
     expect(() =>
       lockParts({
@@ -176,8 +184,17 @@ describe("orders", () => {
         order: { ...ORDER, price: 51_000_000n },
         lovelace: 60_000_000n,
         settings: LAUNCH_SETTINGS,
+        now: NOW,
       }),
     ).toThrow(/over the cap/);
+  });
+
+  it("refuses a buyer that is a script, a price that isn't positive, and a deadline already past", () => {
+    const lock = (order: OrderDatum) =>
+      lockParts({ settlementAddress: SETTLEMENT, order, lovelace: 20_000_000n, settings: LAUNCH_SETTINGS, now: NOW });
+    expect(() => lock({ ...ORDER, buyer: POOL })).toThrow(/key address/);
+    expect(() => lock({ ...ORDER, price: 0n })).toThrow(/positive/);
+    expect(() => lock({ ...ORDER, deadline: BigInt(NOW) })).toThrow(/already passed/);
   });
 
   it.runIf(spends)("releases the whole order to the pool, tagged with Cauce's fee, signed by the relayer", () => {
@@ -226,6 +243,7 @@ describe("tabs", () => {
     payee: PROVIDER,
     balance: 20_000_000n,
     expiry: BigInt(NOW + 3_600_000),
+    now: NOW,
   };
 
   it("opens a tab named after the input it spends, holding the reserve plus the balance", () => {
@@ -244,6 +262,7 @@ describe("tabs", () => {
     expect(() => openTabParts({ ...open, payee: SETTLEMENT })).toThrow(/payee must be a key address or the pool/);
     expect(() => openTabParts({ ...open, payee: POOL })).not.toThrow();
     expect(() => openTabParts({ ...open, agentVkey: "ab" })).toThrow(/32 bytes/);
+    expect(() => openTabParts({ ...open, expiry: BigInt(NOW) })).toThrow(/already passed/);
   });
 
   it("splits a claim: a provider gets 99% and the tab accrues 1%, the pool gets 100% tagged", () => {
@@ -288,6 +307,9 @@ describe("tabs", () => {
     expect(() => claimParts({ ...base, tab, amount: 5_000_000n + FEE_ENVELOPE })).toThrow(/wait for more vouchers/);
     expect(() => claimParts({ ...base, tab: tabUtxo({}, 6_000_000n), amount: 5_000_000n })).toThrow(/can't cover/);
     expect(() => claimParts({ ...base, tab, amount: 9_000_000n, now: NOW + 3_600_000 })).toThrow(/Too late/);
+    // A malformed tab can only be closed.
+    expect(() => claimParts({ ...base, tab: tabUtxo({ agentVkey: "ab" }), amount: 9_000_000n })).toThrow(/only be closed/);
+    expect(() => claimParts({ ...base, tab: tabUtxo({ payee: SETTLEMENT }), amount: 9_000_000n })).toThrow(/only be closed/);
   });
 
   it.runIf(spends)("closes after expiry: owed fees to the pool in at least an envelope, the rest to the owner", () => {

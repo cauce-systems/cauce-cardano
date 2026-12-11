@@ -1,7 +1,7 @@
 import { pubKeyAddress, serializeAddressObj } from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
-import { agentVkeyOf, signVoucher } from "./voucher-sign.js";
+import { agentVkeyOf, signVoucher, verifyVoucher } from "./voucher-sign.js";
 
 // The shared test vector of voucher.test.ts and on-chain tab_test.ak (INV-13).
 describe("signVoucher", () => {
@@ -19,6 +19,14 @@ describe("signVoucher", () => {
       "d5d722a226ccf2e1532b53dfab52d269b2d2239660640fa01955f6a145bc0c6d" +
         "7e41ebafab7ad5c6f7f089102399120ea9235fcf5e1bb0e9f4e33cad86ca7506",
     );
+  });
+
+  it("verifies only the agent's signature over this exact voucher", () => {
+    const vkey = agentVkeyOf(seed);
+    const signature = signVoucher(voucher, seed);
+    expect(verifyVoucher(voucher, vkey, signature)).toBe(true);
+    expect(verifyVoucher({ ...voucher, amount: 5_000_001n }, vkey, signature)).toBe(false);
+    expect(verifyVoucher(voucher, agentVkeyOf("ff".repeat(32)), signature)).toBe(false);
   });
 
   it("refuses a key that isn't a 32-byte seed", () => {

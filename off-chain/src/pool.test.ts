@@ -112,6 +112,10 @@ describe("pool data", () => {
     expect(payoutCauceFee(payout(1, 10n * ADA))).toBe(0n);
     expect(payoutCauceFee(payout(2, 10n * ADA, mConStr0([1n])))).toBe(0n);
     expect(payoutCauceFee(payout(3, 1n * ADA, payoutTag(ref, 2n * ADA)))).toBeNull();
+    // A datum held only by its hash can't be spent without it: never collected.
+    const hashed = payout(4, 1n * ADA);
+    hashed.output.dataHash = "dd".repeat(32);
+    expect(payoutCauceFee(hashed)).toBeNull();
   });
 });
 
@@ -226,6 +230,13 @@ describe("rebalance and treasury", () => {
     expect(() =>
       rebalanceParts({ deployment: DEPLOYMENT, pool, relayerAddress: RELAYER_ADDRESS, newOutside: 21n * ADA }),
     ).toThrow(/only lower outside/);
+    // Collecting without saying what is still outside would count released prices twice.
+    expect(() => rebalanceParts({ deployment: DEPLOYMENT, pool, relayerAddress: RELAYER_ADDRESS, collect: pool.payouts })).toThrow(
+      /newOutside/,
+    );
+    expect(() =>
+      rebalanceParts({ deployment: DEPLOYMENT, pool, relayerAddress: TREASURY, collect: pool.payouts, newOutside: 0n }),
+    ).toThrow(/Only the relayer/);
   });
 
   it("outbound: sends lovelace to the relayer, raises outside by as much, within the cap", () => {

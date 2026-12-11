@@ -17,6 +17,7 @@ import {
   cauceDeployment,
   depositParts,
   launchPoolParts,
+  MAX_PAYOUTS_PER_REBALANCE,
   payTreasuryParts,
   type PoolPayout,
   type PoolState,
@@ -24,7 +25,7 @@ import {
   rebalanceParts,
   redeemParts,
 } from "./pool.js";
-import { fetchSettings } from "./settings-deploy.js";
+import { fetchSettings as fetchSettingsRaw } from "./settings-deploy.js";
 import {
   cancelParts,
   claimParts,
@@ -37,6 +38,7 @@ import {
   releaseParts,
   type TabUtxo,
 } from "./settlement.js";
+import { verifyVoucher } from "./voucher-sign.js";
 
 // Submitting the settlement and pool transactions (Node). Each function reads
 // what it spends fresh from the chain, builds with src/settlement.ts or
@@ -56,11 +58,17 @@ export const NO_BLUEPRINT =
   "No blueprint was bundled into this build. Build the on-chain component (its `just build` " +
   "writes ../blueprint/plutus.json), then run the off-chain `just build`.";
 
+/** Thrown when another transaction spent one of ours first: nothing of ours landed. */
+export class BusyError extends Error {}
+
 /**
- * Build, sign with the payer, submit, and wait until the transaction's first
- * input is spent. Waiting on an input instead of the hash: on the yano devnet
- * a transaction can be filed under another id than the hash we submitted (see
- * `waitForWalletMove`).
+ * Build, sign with the payer, submit, and wait until every input of the
+ * transaction is spent. A transaction lands whole or not at all, so when all
+ * of them are gone ours landed; when one is gone (say the pool UTxO, taken by
+ * someone else's deposit) and the payer's own inputs stay, another transaction
+ * won the race and ours never will: `BusyError`. Waiting on inputs instead of
+ * the hash: on the yano devnet a transaction can be filed under another id
+ * than the hash we submitted (see `waitForWalletMove`).
  */
 export async function submitAndWait(
   chain: Chain,
@@ -78,12 +86,25 @@ export async function submitAndWait(
   });
   const signed = built.signedTx;
   if (!signed) throw new Error("The transaction is missing a signature");
-  const [first] = built.inputs;
   const deadline = Date.now() + timeoutMs;
+  const addresses = [...new Set(built.inputs.map((i) => i.address))];
+  let partlySince: number | undefined;
   for (;;) {
-    const utxos = await chain.provider.fetchAddressUTxOs(first.address).catch(() => null);
-    if (utxos && !utxos.some((u) => u.input.txHash === first.txHash && u.input.outputIndex === first.outputIndex)) {
-      break;
+    const answers = await Promise.all(addresses.map((a) => chain.provider.fetchAddressUTxOs(a).catch(() => null)));
+    if (answers.every((a) => a !== null)) {
+      const live = (answers as UTxO[][]).flat();
+      const left = built.inputs.filter((i) => live.some((u) => u.input.txHash === i.txHash && u.input.outputIndex === i.outputIndex));
+      if (left.length === 0) break;
+      if (left.length < built.inputs.length) {
+        partlySince ??= Date.now();
+        // Indexers show a block's spends together; give them a few seconds anyway.
+        if (Date.now() - partlySince > 20_000) {
+          const taken = built.inputs.find((i) => !left.includes(i));
+          throw new BusyError(
+            `Another transaction spent ${taken?.txHash}#${taken?.outputIndex} first, so ${built.txHash} never landed: retry`,
+          );
+        }
+      }
     }
     if (Date.now() > deadline) throw new Error(`Submitted ${built.txHash}, but it hasn't landed after ${timeoutMs / 1000} s`);
     await sleep(1_000);
@@ -116,6 +137,16 @@ async function largestAdaOnly(wallet: MeshWallet): Promise<UTxO> {
 
 // ------------------------------------------------------------ reading
 
+/**
+ * Our Settings instance, its UTxO cleaned of the `dataHash` Yaci Store
+ * reports for inline datums (see `inlineOnly`), so MeshJS accepts it as a
+ * reference input.
+ */
+async function fetchSettings(provider: ChainProvider, settingsPolicy: string, networkId: 0 | 1) {
+  const read = await fetchSettingsRaw(provider, settingsPolicy, networkId);
+  return { ...read, utxo: inlineOnly(read.utxo) };
+}
+
 /** The orders, tabs and unreadable UTxOs at the settlement address. */
 export async function fetchSettlement(provider: ChainProvider, deployment: CauceDeployment) {
   const utxos = (await provider.fetchAddressUTxOs(deployment.settlementAddress)).map(inlineOnly);
@@ -145,6 +176,16 @@ async function findTab(provider: ChainProvider, deployment: CauceDeployment, ref
 }
 
 export type OutRef = { txHash: string; outputIndex: number };
+
+/** Where the tab named `tabId` sits now, found by its datum after it has claimed `claimed`. */
+async function findTabById(provider: ChainProvider, deployment: CauceDeployment, tabId: OutRef, claimed: bigint): Promise<OutRef> {
+  const { tabs } = await fetchSettlement(provider, deployment);
+  const found = tabs.filter(
+    (t) => sameRef({ input: t.tab.tabId } as UTxO, tabId) && t.tab.claimed === claimed,
+  );
+  if (found.length !== 1) throw new Error(`Expected one tab ${tabId.txHash}#${tabId.outputIndex} at ${claimed}, found ${found.length}`);
+  return found[0].utxo.input;
+}
 
 // ------------------------------------------------------------ launch
 
@@ -193,9 +234,14 @@ export async function lockOrder(options: {
     order: options.order,
     lovelace: options.lovelace,
     settings,
+    now: Date.now(),
   });
   const tx = await submitAndWait(chain, options.buyer, parts);
-  return { ...tx, order: { txHash: tx.txHash, outputIndex: 0 } };
+  // Found on chain by its datum: the order hash makes it unique.
+  const { orders } = await fetchSettlement(chain.provider, deployment);
+  const mine = orders.find((o) => o.order.orderHash === options.order.orderHash && o.order.deadline === options.order.deadline);
+  if (!mine) throw new Error(`The lock ${tx.txHash} landed, but its order isn't at the settlement address`);
+  return { ...tx, order: mine.utxo.input };
 }
 
 /** Release (relayer): the whole order to the pool. */
@@ -267,9 +313,11 @@ export async function openTab(options: {
     payee: options.payee,
     balance: options.balance,
     expiry: options.expiry,
+    now: Date.now(),
   });
   const tx = await submitAndWait(options.chain, options.owner, parts);
-  return { ...tx, tab: { txHash: tx.txHash, outputIndex: 0 }, tabId: idUtxo.input };
+  const tab = await findTabById(options.chain.provider, options.deployment, idUtxo.input, 0n);
+  return { ...tx, tab, tabId: idUtxo.input };
 }
 
 /** Claim (anyone) up to a signed cumulative voucher. */
@@ -283,6 +331,10 @@ export async function claimTab(options: {
 }): Promise<TxResult & { tab: OutRef }> {
   const { chain, deployment } = options;
   const tab = await findTab(chain.provider, deployment, options.tab);
+  const voucher = { scriptHash: deployment.settlementHash, payee: tab.tab.payee, tabId: tab.tab.tabId, amount: options.amount };
+  if (/^[0-9a-f]{64}$/.test(tab.tab.agentVkey) && !verifyVoucher(voucher, tab.tab.agentVkey, options.signature)) {
+    throw new Error("The voucher's signature isn't the tab's agent's for this amount: the chain would refuse it");
+  }
   const { utxo: settingsUtxo, settings } = await fetchSettings(chain.provider, deployment.settingsPolicy, deployment.networkId);
   const parts = claimParts({
     deployment,
@@ -294,8 +346,8 @@ export async function claimTab(options: {
     now: Date.now(),
   });
   const tx = await submitAndWait(chain, options.payer, parts);
-  // The continuing tab is the transaction's second output (after the payout).
-  return { ...tx, tab: { txHash: tx.txHash, outputIndex: 1 } };
+  const tabId = { txHash: tab.tab.tabId.txHash, outputIndex: Number(tab.tab.tabId.outputIndex) };
+  return { ...tx, tab: await findTabById(chain.provider, deployment, tabId, options.amount) };
 }
 
 /** Close (anyone, after expiry): fees to the pool, the rest to the owner. */
@@ -334,9 +386,11 @@ export async function redeemFromPool(options: {
 }
 
 /**
- * Rebalance (relayer). Inbound: collect `collect` payouts (default: all that
- * the pool accepts) and set `outside` to `newOutside`, optionally bringing
- * `bringBack` lovelace back. Outbound: send `sendOut` lovelace to the relayer.
+ * Rebalance (relayer). Inbound: collect `collect` payouts (default: up to
+ * `MAX_PAYOUTS_PER_REBALANCE` of those the pool accepts) and set `outside` to
+ * `newOutside`, which is required when collecting (see `rebalanceParts`);
+ * optionally bring `bringBack` lovelace back. Outbound: send `sendOut`
+ * lovelace to the relayer.
  */
 export async function rebalancePool(options: {
   chain: Chain;
@@ -356,7 +410,12 @@ export async function rebalancePool(options: {
     deployment,
     pool,
     relayerAddress: await options.relayer.getChangeAddress(),
-    collect: options.collect === "all" || options.collect === undefined ? (sendOut > 0n ? [] : pool.payouts) : options.collect,
+    collect:
+      options.collect === "all" || options.collect === undefined
+        ? sendOut > 0n
+          ? []
+          : pool.payouts.slice(0, MAX_PAYOUTS_PER_REBALANCE)
+        : options.collect,
     newOutside: options.newOutside,
     bringBack: options.bringBack,
     sendOut,
