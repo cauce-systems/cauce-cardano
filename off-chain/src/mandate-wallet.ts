@@ -1,3 +1,4 @@
+import { pointsDiscount } from "./points.js";
 import {
   addressToData,
   type Credential,
@@ -311,9 +312,13 @@ export function feeOf(amount: bigint, bps: bigint): bigint {
   return (amount * bps + 9_999n) / 10_000n;
 }
 
-/** The least lovelace an Order must lock: price plus both fees (spec › Lock (Order)). */
-export function orderLockLovelace(price: bigint, poolFeeBps: bigint, cauceFeeBps: bigint): bigint {
-  return price + feeOf(price, poolFeeBps) + feeOf(price, cauceFeeBps);
+/**
+ * The least lovelace an Order must lock: price plus both fees, less what
+ * `points` put in the order take off Cauce's fee (spec › Lock (Order), › Points).
+ */
+export function orderLockLovelace(price: bigint, poolFeeBps: bigint, cauceFeeBps: bigint, points = 0n): bigint {
+  const cauceFee = feeOf(price, cauceFeeBps);
+  return price + feeOf(price, poolFeeBps) + cauceFee - pointsDiscount(points, cauceFee);
 }
 
 /** The settlement validator's parameters (spec/settlement.md › Parameters). */

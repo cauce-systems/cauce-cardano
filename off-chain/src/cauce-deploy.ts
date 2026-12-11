@@ -1,3 +1,4 @@
+import { type LeaderboardEntry, POINTS_MIN_PRICE, pointsUnit, rankHolders } from "./points.js";
 import {
   deserializeAddress,
   type MeshWallet,
@@ -153,6 +154,15 @@ export async function fetchSettlement(provider: ChainProvider, deployment: Cauce
   return readSettlementUtxos(utxos, deployment.settlementHash, deployment.networkId);
 }
 
+/**
+ * The points leaderboard (#30): who holds the most points now. Points waiting
+ * inside orders at the settlement address are left out.
+ */
+export async function fetchPointsLeaderboard(provider: ChainProvider, deployment: CauceDeployment): Promise<LeaderboardEntry[]> {
+  const holders = await provider.fetchAssetAddresses(pointsUnit(deployment.settlementHash));
+  return rankHolders(holders, [deployment.settlementAddress]);
+}
+
 /** The pool UTxO, checked, and the payouts waiting at the pool address. */
 export async function fetchPool(provider: ChainProvider, deployment: CauceDeployment): Promise<PoolState> {
   const utxos = (await provider.fetchAddressUTxOs(deployment.poolAddress)).map(inlineOnly);
@@ -228,13 +238,17 @@ export async function lockOrder(options: {
   buyer: MeshWallet;
   order: OrderDatum;
   lovelace: bigint;
+  /** Points the buyer puts in the order for a discount on Cauce's fee. */
+  points?: bigint;
 }): Promise<TxResult & { order: OutRef }> {
   const { chain, deployment } = options;
   const { settings } = await fetchSettings(chain.provider, deployment.settingsPolicy, deployment.networkId);
   const parts = lockParts({
     settlementAddress: deployment.settlementAddress,
+    settlementHash: deployment.settlementHash,
     order: options.order,
     lovelace: options.lovelace,
+    points: options.points,
     settings,
     now: Date.now(),
   });
@@ -246,13 +260,19 @@ export async function lockOrder(options: {
   return { ...tx, order: mine.utxo.input };
 }
 
-/** Release (relayer): the whole order to the pool. */
+/**
+ * Release (relayer): the whole order to the pool. Points (spec › Points): an
+ * order holding points is discounted and its points burned; otherwise, with
+ * `points: "auto"` (the default), the buyer earns points when the price is at
+ * least `POINTS_MIN_PRICE`. `true` always grants them, `false` never.
+ */
 export async function releaseOrder(options: {
   chain: Chain;
   deployment: CauceDeployment;
   relayer: MeshWallet;
   order: OutRef;
   baseTxHash: string;
+  points?: "auto" | boolean;
 }): Promise<TxResult> {
   const { chain, deployment } = options;
   const order = await findOrder(chain.provider, deployment, options.order);
@@ -264,6 +284,7 @@ export async function releaseOrder(options: {
     settings,
     baseTxHash: options.baseTxHash,
     now: Date.now(),
+    earn: (options.points ?? "auto") === "auto" ? order.order.price >= POINTS_MIN_PRICE : options.points === true,
   });
   return submitAndWait(chain, options.relayer, parts);
 }
