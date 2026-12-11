@@ -23,9 +23,12 @@ if (cmd === "seller") {
     console.log(`x402 seller on :${port}, paying to ${payTo} (Base Sepolia)`),
   );
 } else if (cmd === "pay" && arg) {
-  const r = await payX402(arg, key());
-  console.log(JSON.stringify(r, null, 2));
-  if (r.status !== 200) process.exit(1);
+  try {
+    console.log(JSON.stringify(await payX402(arg, key()), null, 2));
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
 } else {
   console.error("usage: cli.ts seller | cli.ts pay <url>");
   process.exit(2);

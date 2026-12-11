@@ -148,6 +148,12 @@ order: the x402 resource URL, the Base recipient, the USD amount and the quote
 id. The contract never interprets it. It binds the lock to one quote, so the
 relayer pays exactly what the buyer agreed to.
 
+The canonical JSON has exactly four fields: `amountUsd` (a decimal string,
+e.g. `"0.001"`), `payTo` (the Base address), `quoteId` and `resource`, keys in
+alphabetical order, no whitespace. `off-chain/src/relayer/order.ts`
+(`canonicalOrderJson`, `orderHash`) is the one implementation; whoever builds a
+lock must register the same order with the relayer first.
+
 **`tab_id`** is the output reference of an input the open transaction spends.
 The UTxO's own output reference changes with every claim (the tab continues
 into a new output), so it can't be what the agent signs. Spending the input
