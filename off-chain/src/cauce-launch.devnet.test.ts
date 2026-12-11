@@ -47,32 +47,48 @@ describe.runIf(onDevnet).sequential("deploying a whole instance on the devnet", 
       refundLagMs: 15_000,
     };
 
-    // Stop after the launch, as a crash would.
+    // A crash right after a transaction lands, before the record says so:
+    // stop when `step` lands and keep only what was saved before it was sent.
+    // The next run must find it on chain instead of sending it again.
     let saved: DeploymentRecord = emptyRecord("devnet");
-    const stop = new Error("stop");
-    await expect(
-      deployCauce({
-        ...common,
-        record: saved,
-        progress: (step, _tx, r) => {
-          saved = structuredClone(r);
-          if (step === "launch") throw stop;
-        },
-      }),
-    ).rejects.toBe(stop);
-    expect(Object.keys(saved.txs)).toEqual(["settings", "launch"]);
-    const firstPool = saved.scripts!.poolAddress;
+    const crashAfter = async (step: string) => {
+      const stop = new Error(`stop after ${step}`);
+      let beforeSend = saved;
+      await expect(
+        deployCauce({
+          ...common,
+          record: saved,
+          progress: (s, _tx, r) => {
+            if (s === step) throw stop;
+            beforeSend = structuredClone(r);
+          },
+        }),
+      ).rejects.toBe(stop);
+      saved = beforeSend;
+      await sleep(11_000); // the wallet's UTxO cache
+    };
 
-    await sleep(11_000); // the wallet's UTxO cache
+    await crashAfter("launch");
+    expect(saved.txs.launch).toBeUndefined();
+    const firstPool = saved.scripts!.poolAddress;
+    await crashAfter("lock");
+    expect(saved.txs.lock).toBeUndefined();
+    expect(saved.inflight?.lock).toBeDefined();
+    const firstOrder = saved.inflight!.lock!.orderHash;
+    await crashAfter("deposit");
+    expect(saved.txs.deposit).toBeUndefined();
+
     const record = await deployCauce({ ...common, record: saved, progress: (_s, _t, r) => (saved = structuredClone(r)) });
-    expect(Object.keys(record.txs)).toEqual(STEPS);
-    expect(record.scripts!.poolAddress).toBe(firstPool); // resumed, not relaunched
+    expect(Object.keys(record.txs).sort()).toEqual([...STEPS].sort());
+    expect(record.inflight).toBeUndefined();
+    expect(record.scripts!.poolAddress).toBe(firstPool); // found, not launched again
     expect(checkRecord(record)).toEqual([]);
 
     const deployment = cauceDeployment(record as never)!;
     const pool = await fetchPool(provider, deployment);
-    expect(pool.datum.shares).toBe(15_000_000n); // d0 10 ADA + the 5 ADA deposit, at 1 share per lovelace
+    expect(pool.datum.shares).toBe(15_000_000n); // d0 10 ADA + one 5 ADA deposit, not two
     const { orders } = await fetchSettlement(provider, deployment);
-    expect(orders).toHaveLength(0); // the proof order was refunded
+    expect(orders).toHaveLength(0); // one order, found by its hash, and refunded
+    expect(firstOrder).toMatch(/^[0-9a-f]{64}$/);
   }, 600_000);
 });

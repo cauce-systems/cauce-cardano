@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 
 import {
   checkRecord,
+  checkTreasury,
   type DeploymentRecord,
   deployCauce,
   emptyRecord,
@@ -38,9 +39,12 @@ function readRecord(path: string, label: string): DeploymentRecord {
   return JSON.parse(readFileSync(path, "utf8")) as DeploymentRecord;
 }
 
+/** Write the record whole or not at all: a crash mid-write can't leave half a file. */
 function writeRecord(path: string, record: DeploymentRecord): void {
   mkdirSync("deployments", { recursive: true });
-  writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
+  const tmp = `${path}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(record, null, 2)}\n`);
+  renameSync(tmp, path);
 }
 
 async function main(): Promise<void> {
@@ -80,7 +84,7 @@ async function main(): Promise<void> {
   const relayer = parseKeyHash(args[0], "The relayer key hash (first argument)");
   const { wallet, provider, network } = await createWalletFromEnv({ env });
   const address = await wallet.getChangeAddress();
-  const treasury = (args[1] ?? "").trim() || address;
+  const treasury = checkTreasury((args[1] ?? "").trim() || address, env.networkId);
 
   if ((await wallet.getUtxos()).length === 0) {
     if (await topupOnDevnet(provider, address, "200")) {
@@ -113,7 +117,7 @@ async function main(): Promise<void> {
     refundLagMs: onDevnet ? 15_000 : undefined,
     progress: (step, tx, r) => {
       writeRecord(path, r);
-      console.log(`  ${step.padEnd(8)} ${tx}`);
+      if (step !== "inflight") console.log(`  ${step.padEnd(8)} ${tx}`);
     },
   });
   console.log(`Done. Record: ${path}. Next: just -f off-chain/Justfile check-cauce`);

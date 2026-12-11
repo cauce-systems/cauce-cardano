@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkRecord,
+  checkTreasury,
   type DeploymentRecord,
   deployCauce,
   emptyRecord,
@@ -74,6 +75,14 @@ describe("deployment record", () => {
     expect(table).toContain(`https://preprod.cardanoscan.io/transaction/${record.txs.launch}`);
     expect(table).not.toContain("| lock |");
     expect(() => readmeTable(emptyRecord("preprod"), () => "")).toThrow(/Nothing deployed/);
+  });
+
+  it("takes only a key address on the deployment's network as the treasury", () => {
+    expect(checkTreasury(treasury, 0)).toBe(treasury);
+    const mainnet = serializeAddressObj(pubKeyAddress(hex(28)), 1);
+    expect(() => checkTreasury(mainnet, 0)).toThrow(/mainnet, not this network/);
+    expect(() => checkTreasury(treasury, 1)).toThrow(/test network/);
+    expect(() => checkTreasury("addr_test1nope", 0)).toThrow(/not a Cardano address/);
   });
 
   it("refuses to resume with another relayer: it is fixed into the scripts", async () => {

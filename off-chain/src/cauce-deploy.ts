@@ -127,7 +127,7 @@ function keyHashOf(address: string): string {
 }
 
 /** The payer's largest ADA-only UTxO. */
-async function largestAdaOnly(wallet: MeshWallet): Promise<UTxO> {
+export async function largestAdaOnly(wallet: MeshWallet): Promise<UTxO> {
   const utxo = (await wallet.getUtxos())
     .filter((u) => u.output.amount.length === 1)
     .sort((a, b) => (lovelaceOf(b) > lovelaceOf(a) ? 1 : -1))[0];
@@ -202,8 +202,10 @@ export async function launchCauce(options: {
   relayer: string;
   treasury: string;
   d0: bigint;
+  /** The UTxO to spend as the share seed; default: the launcher's largest ADA-only one. */
+  seedUtxo?: UTxO;
 }): Promise<{ deployment: CauceDeployment; tx: TxResult }> {
-  const seedUtxo = await largestAdaOnly(options.launcher);
+  const seedUtxo = options.seedUtxo ?? (await largestAdaOnly(options.launcher));
   const params: CauceParams = {
     networkId: options.networkId,
     settingsPolicy: options.settingsPolicy,
