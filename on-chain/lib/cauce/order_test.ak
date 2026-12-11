@@ -7,217 +7,32 @@
 //// each invariant test checks the passing case and every failing case in
 //// one boolean.
 ////
-//// Covered elsewhere: Rule S0 (two settlement inputs sharing one output,
-//// the dispatcher half of INV-11), the Settings read for `Release`
-//// (INV-12) and the datum/redeemer mode match (INV-15) are tested in
-//// validators/settlement.ak and cauce/settings_test.
+//// Covered end to end in validators/settlement.ak (Aiken validator tests
+//// must live in the validator module): Rule S0 (two settlement inputs
+//// sharing one output, the dispatcher half of INV-11), INV-12 (Release
+//// needs Settings, Refund and Cancel don't) and the Order cases of INV-15.
+//// Fixtures: cauce/order_fixtures.
 
 use aiken/collection/list
-use aiken/crypto.{ScriptHash, VerificationKeyHash}
-use aiken/interval.{Finite, Interval, IntervalBound}
+use aiken/interval
 use aiken/primitive/bytearray
 use cardano/address.{Address, Inline, Script, VerificationKey}
 use cardano/assets.{Assets}
 use cardano/transaction.{
   DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
-  placeholder,
 }
 use cauce/fixtures
 use cauce/order
+use cauce/order_fixtures.{
+  base_tx_hash, bound, buyer, buyer_key, buyer_payout, cancel_tx, cauce_fee,
+  change, datum, datum_with, deadline, locked, other_ref, out, own, own_ref,
+  own_with, pool_address, pool_hash, pool_payout, price, range, refund_range,
+  refund_tx, relayer, relayer_input, release_range, release_tx,
+  settlement_address, settlement_hash, someone, tag, with_outputs, with_range,
+  with_signers,
+}
 use cauce/settings.{fee}
-use cauce/types.{CauceSettings, OrderDatum, Payout}
-
-// ------------------------------- Fixtures -------------------------------------
-
-const settlement_hash: ScriptHash =
-  #"5e771e00000000000000000000000000000000000000000000000000"
-
-const relayer: VerificationKeyHash =
-  #"7e1a7e00000000000000000000000000000000000000000000000000"
-
-const someone: VerificationKeyHash =
-  #"50e0e000000000000000000000000000000000000000000000000000"
-
-const buyer_key: VerificationKeyHash =
-  #"b0e70000000000000000000000000000000000000000000000000000"
-
-const buyer_stake: VerificationKeyHash =
-  #"b057a400000000000000000000000000000000000000000000000000"
-
-const pool_hash: ScriptHash =
-  #"90010000000000000000000000000000000000000000000000000000"
-
-const own_ref: OutputReference =
-  OutputReference {
-    transaction_id: #"0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
-    output_index: 0,
-  }
-
-const other_ref: OutputReference =
-  OutputReference {
-    transaction_id: #"0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e",
-    output_index: 1,
-  }
-
-/// 2025-11-14T22:13:20Z, in POSIX ms.
-const deadline: Int = 1_763_158_400_000
-
-/// 10 ADA: the price the relayer pays on Base.
-const price: Int = 10_000_000
-
-const base_tx_hash: ByteArray =
-  #"ba5eba5eba5eba5eba5eba5eba5eba5eba5eba5eba5eba5eba5eba5eba5eba5e"
-
-/// The buyer's base address: key payment credential and a stake key.
-fn buyer() -> Address {
-  Address {
-    payment_credential: VerificationKey(buyer_key),
-    stake_credential: Some(Inline(VerificationKey(buyer_stake))),
-  }
-}
-
-fn pool_address() -> Address {
-  address.from_script(pool_hash)
-}
-
-fn settlement_address() -> Address {
-  address.from_script(settlement_hash)
-}
-
-fn datum_with(p: Int) -> OrderDatum {
-  OrderDatum {
-    buyer: buyer(),
-    order_hash: #"0de70de70de70de70de70de70de70de70de70de70de70de70de70de70de70de7",
-    price: p,
-    deadline,
-  }
-}
-
-fn datum() -> OrderDatum {
-  datum_with(price)
-}
-
-/// What a lock must hold at launch fees: price + 1% + 1%.
-fn locked(p: Int) -> Int {
-  let s = fixtures.launch_settings()
-  p + fee(p, s.pool_fee_bps) + fee(p, s.cauce_fee_bps)
-}
-
-/// The Order UTxO being spent, holding `value`.
-fn own_with(value: Assets) -> Input {
-  Input {
-    output_reference: own_ref,
-    output: Output {
-      address: settlement_address(),
-      value,
-      datum: NoDatum,
-      reference_script: None,
-    },
-  }
-}
-
-/// The Order UTxO holding exactly what a 10 ADA order needs (10.2 ADA).
-fn own() -> Input {
-  own_with(assets.from_lovelace(locked(price)))
-}
-
-/// The relayer's fee input.
-fn relayer_input() -> Input {
-  Input {
-    output_reference: OutputReference {
-      transaction_id: #"fefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefe",
-      output_index: 3,
-    },
-    output: Output {
-      address: address.from_verification_key(relayer),
-      value: assets.from_lovelace(20_000_000),
-      datum: NoDatum,
-      reference_script: None,
-    },
-  }
-}
-
-fn tag(ref: OutputReference, cauce_fee: Int) -> transaction.Datum {
-  let d: Data = Payout { ref, cauce_fee }
-  InlineDatum(d)
-}
-
-fn out(to: Address, value: Assets, d: transaction.Datum) -> Output {
-  Output { address: to, value, datum: d, reference_script: None }
-}
-
-/// The Release payout: the whole order to the pool, tagged with Cauce's fee.
-fn pool_payout(value: Assets, cauce_fee: Int) -> Output {
-  out(pool_address(), value, tag(own_ref, cauce_fee))
-}
-
-/// The Refund / Cancel payout: the whole order to the buyer, `tag(o, 0)`.
-fn buyer_payout(value: Assets) -> Output {
-  out(buyer(), value, tag(own_ref, 0))
-}
-
-/// The relayer's change.
-fn change() -> Output {
-  out(
-    address.from_verification_key(relayer),
-    assets.from_lovelace(19_800_000),
-    NoDatum,
-  )
-}
-
-fn range(lower: IntervalBound, upper: IntervalBound) -> Interval {
-  Interval { lower_bound: lower, upper_bound: upper }
-}
-
-fn bound(t: Int, inclusive: Bool) -> IntervalBound {
-  IntervalBound { bound_type: Finite(t), is_inclusive: inclusive }
-}
-
-/// What a MeshJS builder sets for a release: [slot start, deadline).
-fn release_range() -> Interval {
-  range(bound(deadline - 600_000, True), bound(deadline, False))
-}
-
-/// What a builder sets for a refund: (deadline, deadline + 10 min].
-fn refund_range() -> Interval {
-  range(bound(deadline + 1, True), bound(deadline + 600_000, False))
-}
-
-fn tx(
-  outputs: List<Output>,
-  signers: List<VerificationKeyHash>,
-  validity: Interval,
-) -> Transaction {
-  Transaction {
-    ..placeholder,
-    inputs: [relayer_input(), own()],
-    reference_inputs: [fixtures.settings_input(fixtures.launch_settings())],
-    outputs,
-    extra_signatories: signers,
-    validity_range: validity,
-  }
-}
-
-/// Cauce's fee on the 10 ADA order at launch fees: 0.1 ADA.
-fn cauce_fee() -> Int {
-  fee(price, fixtures.launch_settings().cauce_fee_bps)
-}
-
-fn release_tx() -> Transaction {
-  tx(
-    [pool_payout(own().output.value, cauce_fee()), change()],
-    [relayer],
-    release_range(),
-  )
-}
-
-fn refund_tx() -> Transaction {
-  tx([buyer_payout(own().output.value)], [], refund_range())
-}
-
-fn cancel_tx() -> Transaction {
-  tx([buyer_payout(own().output.value), change()], [relayer], release_range())
-}
+use cauce/types.{CauceSettings, OrderDatum}
 
 fn release_full(
   s: CauceSettings,
@@ -239,21 +54,6 @@ fn refund(t: Transaction) -> Bool {
 
 fn cancel(t: Transaction) -> Bool {
   order.cancel(relayer, datum(), own(), settlement_hash, t)
-}
-
-fn with_outputs(t: Transaction, outputs: List<Output>) -> Transaction {
-  Transaction { ..t, outputs }
-}
-
-fn with_signers(
-  t: Transaction,
-  signers: List<VerificationKeyHash>,
-) -> Transaction {
-  Transaction { ..t, extra_signatories: signers }
-}
-
-fn with_range(t: Transaction, validity: Interval) -> Transaction {
-  Transaction { ..t, validity_range: validity }
 }
 
 // ------------------------------ Invariants ------------------------------------
@@ -381,7 +181,8 @@ test inv_3_release_before_refund_after_deadline() {
     // No lower bound (`interval.before`), or no bounds at all.
     !refund(with_range(refund_tx(), interval.before(deadline + 600_000))),
     !refund(with_range(refund_tx(), everything)),
-    // At no instant do both succeed.
+    // The same ranges swapped fail both: a release range is never "after" and
+    // a refund range never "before" the deadline.
     !(release(with_range(release_tx(), refund_range())) || refund(
       with_range(refund_tx(), release_range()),
     )),
@@ -518,27 +319,6 @@ test inv_14_cancel_requires_relayer_and_pays_buyer() {
     // Less than the whole value, or a non-zero fee in the tag.
     !cancel(with_outputs(cancel_tx(), [buyer_payout(short)])),
     !cancel(with_outputs(cancel_tx(), [out(buyer(), whole, tag(own_ref, 1))])),
-  }
-}
-
-// INV-12, Order part: Refund and Cancel don't read Settings, so a missing,
-// duplicated or malformed Settings UTxO can't trap the buyer's money. (The
-// dispatcher only calls `settings.read` for Release and Claim; the Release
-// half of INV-12 is `inv_12_settings_required_and_checked` in
-// validators/settlement.ak.)
-test inv_12_refund_and_cancel_work_without_settings() {
-  let no_settings = fn(t: Transaction) {
-    Transaction { ..t, reference_inputs: [] }
-  }
-  let bad = CauceSettings { ..fixtures.launch_settings(), cauce_fee_bps: 9_999 }
-  let bad_settings = fn(t: Transaction) {
-    Transaction { ..t, reference_inputs: [fixtures.settings_input(bad)] }
-  }
-  and {
-    refund(no_settings(refund_tx())),
-    cancel(no_settings(cancel_tx())),
-    refund(bad_settings(refund_tx())),
-    cancel(bad_settings(cancel_tx())),
   }
 }
 
