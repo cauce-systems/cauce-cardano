@@ -7,7 +7,7 @@ import {
   mConStr0,
   mConStr1,
   mConStr2,
-
+  mint,
   output,
   type PartEntry,
   type PlutusScript,
@@ -18,6 +18,7 @@ import {
   validity,
 } from "@meshsdk/core";
 
+import { validitySlackMs } from "./wait.js";
 import {
   checkMandateSpend,
   feeOf,
@@ -28,6 +29,7 @@ import {
   type OrderDatum,
   orderDatumToData,
 } from "./mandate-wallet.js";
+import { earnedPoints, POINTS_OUTPUT_LOVELACE, POINTS_TOKEN_NAME_HEX, pointsDiscount, pointsIn, pointsUnit, usefulPoints } from "./points.js";
 import { type CauceSettings } from "./settings.js";
 import { addressToData, type TabId, voucherMessage } from "./voucher.js";
 
@@ -45,10 +47,17 @@ export const TAB_RESERVE = 3_000_000n;
 export const FEE_ENVELOPE = 1_500_000n;
 
 /**
- * How long a Release or Claim stays valid at most, in ms. It's also cut at the
- * order's deadline or the tab's expiry.
+ * How long a settlement spend stays valid at most, in ms. Release and Claim
+ * are also cut at the order's deadline or the tab's expiry.
+ *
+ * 4 minutes keeps the upper bound inside Yaci's devnet horizon: with k = 100,
+ * f = 1 and 1 s slots it knows slot times only 3k/f = 300 s past its tip, and
+ * its built-in node (yano) rejects a later bound with PastHorizon (#65).
+ * The horizon counts from the tip, which lags the clock, so keep at least
+ * 60 s of margin: don't raise this above 240 s. Preprod's horizon is 36 h, and 4 minutes is still ample to land a
+ * transaction.
  */
-export const SPEND_TTL_MS = 10 * 60 * 1000;
+export const SPEND_TTL_MS = 4 * 60 * 1000;
 
 /** How far before now a validity window starts, in ms: nodes' tips lag the clock. */
 export const SPEND_SLACK_MS = 10_000;
@@ -241,7 +250,7 @@ export function readSettlementUtxos(
 /** A validity window that ends by `deadline` (Release, Claim): from a little before now. */
 export function windowBefore(now: number, deadline: bigint): { from: number; until: number } {
   const until = Math.min(now + SPEND_TTL_MS, Number(deadline));
-  const from = now - SPEND_SLACK_MS;
+  const from = now - validitySlackMs(SPEND_SLACK_MS);
   if (until <= now) throw new Error("Too late: the deadline has passed");
   return { from, until };
 }
@@ -249,8 +258,9 @@ export function windowBefore(now: number, deadline: bigint): { from: number; unt
 /** A validity window that starts strictly after `deadline` (Refund, Close). */
 export function windowAfter(now: number, deadline: bigint): { from: number; until: number } {
   const from = Number(deadline) + 1;
-  if (from > now - SPEND_SLACK_MS) {
-    const wait = Math.ceil((from - (now - SPEND_SLACK_MS)) / 1000);
+  const slack = validitySlackMs(SPEND_SLACK_MS);
+  if (from > now - slack) {
+    const wait = Math.ceil((from - (now - slack)) / 1000);
     throw new Error(`Too early: the deadline hasn't passed yet (try again in about ${wait} s)`);
   }
   return { from, until: now + SPEND_TTL_MS };
@@ -280,23 +290,35 @@ export function lockParts(p: {
   lovelace: bigint;
   settings: CauceSettings;
   now: number;
+  /** Points to put in the order for a discount on Cauce's fee (spec › Points). Needs `settlementHash`. */
+  points?: bigint;
+  settlementHash?: string;
 }): PartEntry[] {
+  const points = p.points ?? 0n;
+  if (points < 0n) throw new Error("Points can't be negative");
+  if (points > 0n && !p.settlementHash) throw new Error("Putting points in an order needs the settlement hash (their policy)");
   if (!isKeyAddress(p.order.buyer)) {
     throw new Error("The order's buyer must be a key address: a refund to a script could never be spent");
   }
   if (p.order.price <= 0n) throw new Error("The order's price must be positive");
   if (p.order.deadline <= BigInt(p.now)) throw new Error("The order's deadline has already passed");
-  const least = p.order.price + feeOf(p.order.price, p.settings.poolFeeBps) + feeOf(p.order.price, p.settings.cauceFeeBps);
+  const fullFee = feeOf(p.order.price, p.settings.cauceFeeBps);
+  if (points > usefulPoints(fullFee)) {
+    throw new Error(`${points} points is more than this order can use: ${usefulPoints(fullFee)} cancel Cauce's whole fee, and the rest would be burned for nothing`);
+  }
+  const least = p.order.price + feeOf(p.order.price, p.settings.poolFeeBps) + fullFee - pointsDiscount(points, fullFee);
   if (p.order.price > p.settings.maxOrderPrice) {
     throw new Error(`The price is over the cap of ${p.settings.maxOrderPrice} lovelace`);
   }
   if (p.lovelace < least) {
-    throw new Error(`Lock at least ${least} lovelace: the price plus both fees`);
+    throw new Error(`Lock at least ${least} lovelace: the price plus both fees${points > 0n ? ", less the points' discount" : ""}`);
   }
+  const value: Record<string, bigint> = { lovelace: p.lovelace };
+  if (points > 0n) value[pointsUnit(p.settlementHash!)] = points;
   return [
     output({
       address: p.settlementAddress,
-      value: { lovelace: p.lovelace },
+      value,
       datum: { type: "inline", data: orderDatumToData(p.order) },
     }),
   ];
@@ -306,6 +328,11 @@ export function lockParts(p: {
  * Release: the relayer reports the payment and the whole order goes to the
  * pool, tagged with Cauce's fee. Reads Settings by reference. Valid until the
  * deadline at most.
+ *
+ * Points (spec › Points): an order holding points gets their discount on
+ * Cauce's fee and the points are burned. An order without points earns
+ * `earnedPoints(price)` to the buyer when `earn` is set (the relayer pays
+ * the output's minimum ADA).
  */
 export function releaseParts(p: {
   deployment: SettlementDeployment;
@@ -314,16 +341,36 @@ export function releaseParts(p: {
   settings: CauceSettings;
   baseTxHash: string;
   now: number;
+  earn?: boolean;
 }): PartEntry[] {
   const { order, settings } = p;
+  const held = pointsIn(order.utxo, p.deployment.settlementHash);
   if (!/^[0-9a-f]{64}$/.test(p.baseTxHash)) throw new Error("The Base tx hash must be 32 bytes of hex");
   if (order.order.price <= 0n || order.order.price > settings.maxOrderPrice) {
     throw new Error(`The order's price is outside (0, ${settings.maxOrderPrice}]: it can only be refunded or cancelled`);
   }
-  const cauceFee = feeOf(order.order.price, settings.cauceFeeBps);
+  const fullFee = feeOf(order.order.price, settings.cauceFeeBps);
+  const cauceFee = fullFee - pointsDiscount(held, fullFee);
   const least = order.order.price + feeOf(order.order.price, settings.poolFeeBps) + cauceFee;
   if (order.lovelace < least) {
     throw new Error(`The order holds ${order.lovelace} lovelace, less than price plus fees (${least})`);
+  }
+  const toPool = valueOf(order.utxo);
+  delete toPool[pointsUnit(p.deployment.settlementHash)];
+  const earned = p.earn && held === 0n ? earnedPoints(order.order.price) : 0n;
+  const pointsParts: PartEntry[] = [];
+  if (held > 0n) {
+    pointsParts.push(
+      mint.plutus({ script: p.deployment.settlementScript, redeemer: { data: mConStr0([]) }, assets: { [POINTS_TOKEN_NAME_HEX]: -held } }),
+    );
+  } else if (earned > 0n) {
+    pointsParts.push(
+      mint.plutus({ script: p.deployment.settlementScript, redeemer: { data: mConStr0([]) }, assets: { [POINTS_TOKEN_NAME_HEX]: earned } }),
+      output({
+        address: order.order.buyer,
+        value: { lovelace: POINTS_OUTPUT_LOVELACE, [pointsUnit(p.deployment.settlementHash)]: earned },
+      }),
+    );
   }
   return [
     guard.pubKey({ keyHash: p.deployment.relayer }),
@@ -336,9 +383,10 @@ export function releaseParts(p: {
     referenceInput({ utxo: p.settingsUtxo }),
     output({
       address: p.deployment.poolAddress,
-      value: valueOf(order.utxo),
+      value: toPool,
       datum: { type: "inline", data: payoutTag(order.utxo.input, cauceFee) },
     }),
+    ...pointsParts,
   ];
 }
 

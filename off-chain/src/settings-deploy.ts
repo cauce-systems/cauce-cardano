@@ -4,6 +4,7 @@ import {
   settingsScript,
   type SettingsParams,
 } from "@contracts-library/meshjs";
+import { txWaitMs } from "./wait.js";
 import {
   deserializeAddress,
   type MeshWallet,
@@ -150,7 +151,7 @@ export async function waitForSettings(
   provider: ChainProvider,
   settingsPolicy: string,
   networkId: 0 | 1,
-  timeoutMs = 90_000,
+  timeoutMs = txWaitMs(),
 ): Promise<{ utxo: UTxO; settings: CauceSettings }> {
   const deadline = Date.now() + timeoutMs;
   let last: unknown;

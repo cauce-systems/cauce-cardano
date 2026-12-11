@@ -217,6 +217,19 @@ describe("relayer tick", () => {
     expect(ledger.get(orderHash(off))?.baseTxHash).toBeTruthy();
   });
 
+  it("an order that is gone on retry was most likely released by our own earlier attempt: not 'lost'", async () => {
+    const off = offchain("q1");
+    let n = 0;
+    const { relayer, ledger } = setup([seen(off)], [off], {
+      release: async () => {
+        throw new Error(n++ === 0 ? "Another transaction spent it first, so it never landed: retry" : "No order at aa#0: it was already settled, or never existed");
+      },
+    });
+    expect((await relayer.tick())[0]?.outcome).toBe("released:unverified");
+    expect(ledger.get(orderHash(off))?.state).toBe("released");
+    expect(ledger.get(orderHash(off))?.note).toMatch(/most likely landed/);
+  });
+
   it("retries a release that fails once, then succeeds", async () => {
     const off = offchain("q1");
     let n = 0;

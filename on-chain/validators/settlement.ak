@@ -16,6 +16,7 @@ use cardano/transaction.{
 use cauce/fixtures
 use cauce/order
 use cauce/order_fixtures as order_fx
+use cauce/points
 use cauce/settings
 use cauce/tab
 use cauce/tab_fixtures
@@ -90,6 +91,12 @@ validator settlement(
         }
       }
     }
+  }
+
+  // Loyalty points (#30): the policy id is this script's hash. Spec:
+  // spec/settlement.md › Validator rules › `mint`. Rules in cauce/points.
+  mint(_redeemer: Data, policy_id: PolicyId, tx: Transaction) {
+    points.mint(policy_id, tx)
   }
 
   else(_) {
@@ -557,4 +564,38 @@ test inv_15_non_decoding_datum_fails() fail {
 test inv_15_unknown_constructor_fails() fail {
   expect decoded: SettlementDatum = order_fx.unknown_constructor()
   run_order(order_fx.refund_tx(), Some(decoded), Refund)
+}
+
+// ------------------------------ Points (#30) ----------------------------------
+// The rules are tested in cauce/points_test. These check the wiring: the
+// `mint` handler is this script, and burns need nothing else.
+
+test points_mint_handler_allows_a_burn() {
+  let unit: Data = Void
+  settlement.mint(
+    fixtures.settings_policy,
+    #"01",
+    address.from_script(#"02"),
+    unit,
+    settlement_hash,
+    Transaction {
+      ..placeholder,
+      mint: assets.from_asset(settlement_hash, "points", -3),
+    },
+  )
+}
+
+test points_mint_handler_refuses_a_free_mint() fail {
+  let unit: Data = Void
+  settlement.mint(
+    fixtures.settings_policy,
+    #"01",
+    address.from_script(#"02"),
+    unit,
+    settlement_hash,
+    Transaction {
+      ..placeholder,
+      mint: assets.from_asset(settlement_hash, "points", 3),
+    },
+  )
 }

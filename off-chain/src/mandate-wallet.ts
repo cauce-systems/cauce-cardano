@@ -1,3 +1,4 @@
+import { pointsDiscount } from "./points.js";
 import {
   addressToData,
   type Credential,
@@ -11,6 +12,7 @@ import {
   walletDatumToData,
   walletSpendRedeemer,
 } from "@contracts-library/meshjs";
+import { validitySlackMs } from "./wait.js";
 import {
   applyParamsToScript,
   type Data,
@@ -61,8 +63,12 @@ export const MIN_LOCK_WINDOW_MS = 30_000;
 /** How far before now a lock's validity starts, in ms: nodes' tips lag the clock. */
 export const LOCK_SLACK_MS = 10_000;
 
-/** How long a lock stays valid at most, in ms (it is cut at the period's end). */
-export const LOCK_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a lock stays valid at most, in ms (it is cut at the period's end).
+ * At least 60 s inside the devnet's 300 s horizon, like `SPEND_TTL_MS` in
+ * settlement.ts (#65).
+ */
+export const LOCK_TTL_MS = 4 * 60 * 1000;
 
 /**
  * Caps for the demo. Per purchase: the largest lock is a 50 ADA order
@@ -262,7 +268,7 @@ export function lockWindow(
   periodMs: number,
   options: { slackMs?: number; ttlMs?: number; minWindowMs?: number } = {},
 ): { from: number; until: number } | { waitMs: number } {
-  const slack = options.slackMs ?? LOCK_SLACK_MS;
+  const slack = options.slackMs ?? validitySlackMs(LOCK_SLACK_MS);
   const ttl = options.ttlMs ?? LOCK_TTL_MS;
   const minWindow = options.minWindowMs ?? MIN_LOCK_WINDOW_MS;
   const end = periodEnd(now, periodMs);
@@ -311,9 +317,13 @@ export function feeOf(amount: bigint, bps: bigint): bigint {
   return (amount * bps + 9_999n) / 10_000n;
 }
 
-/** The least lovelace an Order must lock: price plus both fees (spec › Lock (Order)). */
-export function orderLockLovelace(price: bigint, poolFeeBps: bigint, cauceFeeBps: bigint): bigint {
-  return price + feeOf(price, poolFeeBps) + feeOf(price, cauceFeeBps);
+/**
+ * The least lovelace an Order must lock: price plus both fees, less what
+ * `points` put in the order take off Cauce's fee (spec › Lock (Order), › Points).
+ */
+export function orderLockLovelace(price: bigint, poolFeeBps: bigint, cauceFeeBps: bigint, points = 0n): bigint {
+  const cauceFee = feeOf(price, cauceFeeBps);
+  return price + feeOf(price, poolFeeBps) + cauceFee - pointsDiscount(points, cauceFee);
 }
 
 /** The settlement validator's parameters (spec/settlement.md › Parameters). */
