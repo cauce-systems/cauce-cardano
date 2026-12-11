@@ -48,6 +48,12 @@ test-frontend:
 frontend:
     @just -f frontend/Justfile dev
 
+# --- Pitch deck ---
+# Print docs/pitch/pitch.html to docs/pitch/cauce-pitch.pdf (needs Chrome or
+# Chromium; set CHROME to its binary if it isn't found).
+pitch:
+    @docs/pitch/export.sh
+
 # --- Aggregate tasks ---
 build: build-on-chain build-off-chain build-frontend
     @echo '{{BOLD + GREEN}}✓ Build complete{{NORMAL}}'
