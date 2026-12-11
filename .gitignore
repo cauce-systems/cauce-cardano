@@ -54,3 +54,6 @@ off-chain/gateway.db*
 
 # The stack runner's test wallets on preprod
 off-chain/.stack/
+
+# TypeScript incremental build cache
+*.tsbuildinfo

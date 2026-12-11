@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, type ProxyOptions, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
@@ -5,8 +6,22 @@ import tailwindcss from "@tailwindcss/vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 
 // The shared ../.env is the connection seam (AGENTS.md golden rule 3). Only the
-// two keys the dashboard needs are passed to the browser; everything else in
-// that file stays on the machine.
+// keys the dashboard needs are passed to the browser; everything else in that
+// file stays on the machine.
+//
+// The blueprint (golden rule 1) may be absent (golden rule 2): only the titles
+// of its validators reach the browser, or null when there is none.
+function blueprintTitles(): string[] | null {
+  const path = new URL("../blueprint/plutus.json", import.meta.url);
+  if (!existsSync(path)) return null;
+  try {
+    const { validators } = JSON.parse(readFileSync(path, "utf8")) as { validators?: { title?: string }[] };
+    return (validators ?? []).map((v) => v.title ?? "");
+  } catch {
+    return null;
+  }
+}
+
 // Koios answers without CORS headers, so a browser can't read it directly.
 // The dev and preview servers relay /koios/<network>/… to it (KOIOS_PROXY in
 // src/pool/chain.ts). Mesh's KoiosProvider sends "Bearer undefined" when it
@@ -42,7 +57,9 @@ export default defineConfig(({ mode }) => {
       __ROOT_ENV__: JSON.stringify({
         CARDANO_NETWORK: root.CARDANO_NETWORK ?? "",
         INDEXER_URL: root.INDEXER_URL ?? "",
+        GATEWAY_URL: root.GATEWAY_URL ?? "",
       }),
+      __BLUEPRINT_TITLES__: JSON.stringify(blueprintTitles()),
     },
     // The pool adapter builds its transactions with the off-chain library
     // (D-02), linked from ../off-chain. One copy of MeshJS for both, and the

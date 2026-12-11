@@ -58,8 +58,8 @@ export function ProvidersPage({ adapter = providersAdapter }: { adapter?: Provid
     <Page title="API providers" description="Paid calls and earnings per provider, settled from prepaid tabs on Cardano.">
       {sample && (
         <Notice tone="info" title="Sample data">
-          The API gateway and the tab contract aren't on {network} yet. Every provider, call and claim on this screen is
-          simulated.
+          No API gateway is connected for {network}, so every provider, call and claim on this screen is simulated. Run a
+          gateway (it writes GATEWAY_URL to .env) to see real ones.
         </Notice>
       )}
 

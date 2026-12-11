@@ -1,7 +1,7 @@
 # Frontend component (Vite + React) — Cauce dashboard
 # Part of cauce-cardano
 #
-# Reads CARDANO_NETWORK and INDEXER_URL from the shared ../.env and an optional
+# Reads CARDANO_NETWORK, INDEXER_URL and GATEWAY_URL from the shared ../.env and an optional
 # Blockfrost key from .env.local (see .env.example). With no key it uses Koios.
 
 # Install dependencies only when needed: node_modules is missing, or
