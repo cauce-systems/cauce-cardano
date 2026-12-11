@@ -84,11 +84,39 @@ The Cauce stack is up (${stack.label}).
 Ask Claude to search for a weather API, quote it and buy it, or to open a tab and make calls.
 The relayer and the gateway log what they do below. Ctrl-C stops everything.
 `);
+  // Say so whenever the pool's value changes: a purchase raises it by the pool fee.
+  const perShare = (v: bigint, shares: bigint) => (Number((v * 1_000_000n) / shares) / 1e6).toFixed(6);
+  let last = `${pool.value}/${pool.outside}/${pool.cauceOwed}`;
+  const watcher = setInterval(() => {
+    stack
+      .poolView()
+      .then((p) => {
+        const now = `${p.value}/${p.outside}/${p.cauceOwed}`;
+        if (now === last) return;
+        last = now;
+        say(`[pool] value ${(Number(p.value) / 1e6).toFixed(6)} ADA, ${perShare(p.value, p.shares)} ADA per share, outside ${(Number(p.outside) / 1e6).toFixed(2)} ADA, set aside for Cauce ${(Number(p.cauceOwed) / 1e6).toFixed(2)} ADA`);
+      })
+      .catch(() => {});
+  }, 8_000);
+  // Demo control: `kill -USR1 <pid>` arms "the provider goes down right after the next quote", so a
+  // purchase made right after fails on Base and the relayer refunds it. Nothing is paid.
+  process.on("SIGUSR1", () => {
+    say("[demo] armed: the provider's x402 API goes down right after the next quote");
+    stack.seller.once("request", (_req, res) => {
+      res.once("finish", () => {
+        stack.seller.close();
+        stack.seller.closeAllConnections();
+        say("[demo] the provider's x402 API is down");
+      });
+    });
+  });
+  console.log(`  Demo control: kill -USR1 ${process.pid}  makes the provider go down right after the next quote (to show a refund)\n`);
   const done = new Promise<void>((resolve) => {
     process.on("SIGINT", resolve);
     process.on("SIGTERM", resolve);
   });
   await done;
+  clearInterval(watcher);
   stack.stop();
   process.exit(0);
 }
