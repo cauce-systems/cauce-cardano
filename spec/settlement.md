@@ -226,7 +226,10 @@ relayer or pool gives another hash). `tab_id` keeps it to one tab, and
 `cbor.serialise` is Aiken's, the same bytes as the `serialiseData` builtin
 (constructor `Constr 0` uses tag 121, and non-empty field lists are
 indefinite-length arrays). Off-chain code must produce byte-identical
-messages, and test vectors in `off-chain/` pin them. The check is
+messages: `voucherMessage` in `off-chain/src/voucher.ts` builds them, and
+the test vector in `off-chain/src/voucher.test.ts` (a fixed ed25519 seed,
+script hash, payee, `tab_id` and amount, with the exact message bytes and the
+signature) is hard-coded in `on-chain/lib/cauce/tab_test.ak` too. The check is
 `verify_ed25519_signature(agent_vkey, message, signature)`.
 
 ## Validator rules
@@ -319,8 +322,8 @@ No time check: after the deadline `Refund` gives the same result. Like
    `out = delta - cauce_fee` and `accrued = cauce_fee`.
 7. `v_in - out >= tab_reserve + fees + accrued`. The tab keeps the owner's
    reserve and every fee it owes Cauce.
-8. There is exactly one output to the `settlement` address (the continuing
-   tab), and it has:
+8. There is exactly one output whose payment credential is the `settlement`
+   script, whatever its stake credential (the continuing tab), and it has:
    - the same address as `own`, stake credential included;
    - an inline datum equal to the input datum with only `claimed` set to
      `amount` and `fees` set to `fees + accrued`;
