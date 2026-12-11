@@ -379,11 +379,38 @@ No Settings read: the fee was fixed when each claim happened.
 When the buyer pays from the mandate wallet (A-06, #14), the lock is built
 from the wallet library's parts plus the inline `Order` datum: the library's
 own spend builder pays without a datum (#7). The wallet's allow-list must
-contain the settlement address and also the agent's change address, its input
-addresses and the placeholder change address MeshJS uses while estimating
-fees, or input selection fails (#7). The wallet is one UTxO, so one agent's
+contain the settlement address and also the agent's change address and its
+input addresses, or the spend fails: the allow-list checks every output,
+change included (#7). The pre-build check also needed the placeholder change
+address an older MeshJS builder used while estimating fees; MeshJS 2.0.1's
+`TxBuilder` doesn't (#14). The wallet is one UTxO, so one agent's
 purchases go one at a time, and each spend must fit inside one period of the
 monthly cap (#14).
+
+The mandate wallet as built (`off-chain/src/mandate-wallet.ts`, #7, #14):
+
+- **Signer.** The wallet's own Settings instance holds
+  `WalletConfig { members: [agent key], threshold: 1 }`. The owner (a key) is
+  the wallet's admin and that instance's administrator: only the owner can
+  change the caps, the destinations or the signer, or close the wallet.
+- **Per-purchase cap.** `lovelace_spending_limit`: one spend takes out at most
+  `perPurchaseMax` (the script's bound is strict, so it is set to
+  `perPurchaseMax + 1`). Demo: 51 ADA, the lock of a 50 ADA order with both
+  1% fees.
+- **"Monthly" cap.** `lovelace_spending_period_limit`: at most `periodMax`
+  per fixed 30-day period of POSIX time. Calendar months can't be expressed.
+  Demo: 250 ADA. A lock's validity range sits inside one period, and the
+  continuation datum carries the new `{ period, acc_spend }`.
+- **Destinations.** `payment_staking_allow_list` on payment credentials: the
+  settlement script and the agent's key (its change; the same key covers its
+  input addresses). Any stake credential passes. No placeholder address is
+  listed. Because the agent's own key is listed, whoever holds it can also
+  move money from the wallet to the agent's address, within the caps: the
+  caps, not the list, bound what a stolen agent key can take.
+- Caps count lovelace leaving the wallet; the fee is paid by the agent.
+- Off-chain, the lock builder also refuses a `buyer` that isn't a key address
+  or is the wallet, an amount over either cap, and a window across a period
+  boundary.
 
 ### Release (Order)
 
