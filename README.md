@@ -27,6 +27,7 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 - [What works today](#what-works-today)
 - [Run it](#run-it)
 - [Network and connections](#network-and-connections)
+- [Settings: fees and caps](#settings-fees-and-caps)
 - [Deployed scripts (preprod)](#deployed-scripts-preprod)
 - [Repository layout](#repository-layout)
 - [Third-party SDKs and services](#third-party-sdks-and-services)
@@ -113,7 +114,7 @@ faucet, and the pool records it as bookkeeping. Both are stated in the specs.
 ## Why Cardano
 
 These are properties of the design in `spec/`. The validators that enforce
-them are still being written (#9, #10, #11, #12, #14), so read each one as
+them are still being written (#9, #10, #11, #14), so read each one as
 what the protocol is specified to do:
 
 - **Refunds don't depend on anyone's goodwill.** An order's refund path is
@@ -133,8 +134,8 @@ what the protocol is specified to do:
   (decision D-15 in [`docs/tech-decisions.md`](docs/tech-decisions.md), #14),
   so a leaked agent key is bounded by the wallet's caps.
 - **Fees are bounded on-chain.** Fees and caps come from a Settings UTxO with
-  a hard ceiling of 3% each and an apply delay before a change takes effect
-  (#12).
+  a hard ceiling of 3% each and an apply delay before a change takes effect.
+  The `settlement` validator already reads and checks Settings (#12).
 
 ## What works today
 
@@ -151,7 +152,7 @@ what the protocol is specified to do:
 | `settlement` validator: orders (Release, Refund, Cancel) | Pending | #9 |
 | `settlement` validator: tabs (Claim, Close) | Pending | #10 |
 | `pool` and `share`: deposit, redeem, rebalance, treasury payout | Pending | #11 |
-| Settings instance read as a reference input | In review | #12 |
+| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. Not on preprod yet | #12 |
 | Aiken tests for every validator path | Pending | #13 |
 | Agent mandate wallet (ContractsLibrary) | Pending | #14 |
 | Devnet end-to-end tests of the full flow | Pending | #15 |
@@ -176,8 +177,8 @@ what the protocol is specified to do:
 
 Yaci DevKit is only needed for the devnet test and a local devnet. Without
 `yaci-devkit` installed, the devnet stage of `just test` skips itself and
-passes. On Apple Silicon without Rosetta the devnet stage may fail until #52
-lands.
+passes. On Apple Silicon without Rosetta it runs Yaci's built-in node
+(`NODEMODE=yano-only`) automatically.
 
 ### Quick start
 
@@ -260,7 +261,40 @@ this only selects the provider: nothing reads from or submits to preprod yet
 
 `just -f devnet/Justfile dev` writes `INDEXER_URL`, `INDEXER_PORT` and
 `YACI_ADMIN_URL` into `.env`, and `just -f devnet/Justfile clean` clears them.
-Keys and mnemonics go only in the gitignored `.env.local` files.
+Keys and mnemonics go only in gitignored files (`off-chain/.env` or
+`off-chain/.env.local`, `frontend/.env.local`).
+
+## Settings: fees and caps
+
+The validators read their fees and caps from our own instance of the
+ContractsLibrary Settings contract (`spec/settlement.md` › Settings). Launch
+values: pool fee 1% (`100` bps), Cauce fee 1% (`100` bps), orders up to 50 ADA
+(`max_order_price`), and at most 1 000 ADA fronted outside Cardano
+(`outside_cap`). Changes go through propose, a 1-hour delay, then apply.
+
+Put the deployer's `MNEMONIC=` in `off-chain/.env` (gitignored; never on the
+command line, where it lands in your shell history), then:
+
+```bash
+just -f devnet/Justfile dev                    # in another terminal
+```
+
+```bash
+just -f off-chain/Justfile deploy-settings
+```
+
+```bash
+just -f off-chain/Justfile check-settings <settings_policy>
+```
+
+The deployer's key administers the instance: keep its mnemonic. Each launch
+is a new instance with a new `settings_policy`, the first parameter of the
+`settlement` and `pool` validators. Its preprod `settings_policy` goes in
+[Deployed scripts](#deployed-scripts-preprod).
+
+Example output only: a throwaway local devnet run (2026-12-10, gone once the
+devnet stopped) gave `settings_policy`
+`e2b7e7206de69c8939408c96a4065a3d047b66d524abf694c5523831`.
 
 ## Deployed scripts (preprod)
 
@@ -273,7 +307,7 @@ Keys and mnemonics go only in the gitignored `.env.local` files.
 | `settlement` | Orders and tabs | _TBD (#16)_ |
 | `pool` | Pool state and Cardano balance | _TBD (#16)_ |
 | `share` | Pool NFT and share tokens (policy ID) | _TBD (#16)_ |
-| Settings instance | Fees and caps (policy ID) | _TBD (#12, #16)_ |
+| Settings instance | Fees and caps (`settings_policy`, plus launch tx) | _TBD (#16)_ |
 
 ## Repository layout
 
@@ -304,6 +338,7 @@ In use today:
 |---|---|---|
 | [Aiken](https://aiken-lang.org) and [aiken-lang/stdlib](https://github.com/aiken-lang/stdlib) | v1.1.24, stdlib v4.0.0 | Validators |
 | [MeshJS](https://meshjs.dev) `@meshsdk/core` | 2.0.1 | Off-chain library, chain providers |
+| [ContractsLibrary](https://github.com/input-output-hk/contracts-library-aiken) `@contracts-library/meshjs` | 0.2.0 | Deploying and reading our Settings instance |
 | [dotenv](https://github.com/motdotla/dotenv) | see `off-chain/package.json` | Off-chain reads `.env` files |
 | [Yaci DevKit](https://devkit.yaci.xyz) | 0.12.0 | Local devnet and integration test |
 | [cardano-init](https://github.com/input-output-hk/cardano-init) | — | Project scaffold (first commit) |
@@ -326,7 +361,7 @@ tree yet:
 
 | Name | Version | For | Tracked in |
 |---|---|---|---|
-| [ContractsLibrary](https://github.com/input-output-hk/contracts-library-aiken) (`@contracts-library/meshjs`, Aiken `contracts-library-aiken`) | 0.2.0 | Settings instance, agent mandate wallet | #4, #12, #14 |
+| ContractsLibrary smart wallet | 0.2.0 | Agent mandate wallet | #4, #14 |
 | `@x402/fetch`, `@x402/evm`, `@x402/express`, `viem` | — | Paying and charging x402 APIs on Base Sepolia | #5, #17, #18 |
 | `@modelcontextprotocol/sdk` | — | MCP server for Claude | #19 |
 | [cardano-x402-facilitator](https://github.com/cardano-foundation/cardano-x402-facilitator) | — | x402 payments on Cardano, if it can pay a script with an inline datum (D-10, still open) | #8 |
@@ -342,6 +377,8 @@ the hackathon:
 - The `settlement`, `pool` and `share` validator skeletons and their shared
   types (`on-chain/`), replacing the scaffold's gift-card example.
 - The off-chain bindings to those validators (`off-chain/src/contract.ts`).
+- Our Settings instance: on-chain reading and checks (`on-chain/lib/cauce/settings.ak`)
+  and off-chain deploy and read-back (`off-chain/src/settings*.ts`).
 - The `frontend/` dashboard: design system, Overview, Pool and API providers
   screens, their data adapters and sample data, and the CIP-30 wallet
   connection.

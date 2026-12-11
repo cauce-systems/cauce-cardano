@@ -71,6 +71,27 @@ pub type SettlementDatum {
   }
 }
 
+/// The fields of an `Order` datum as one value, which the dispatcher hands to
+/// cauce/order. Never on-chain: the datum itself stays `SettlementDatum`.
+pub type OrderDatum {
+  buyer: Address,
+  order_hash: ByteArray,
+  price: Int,
+  deadline: Int,
+}
+
+/// The fields of a `Tab` datum as one value, which the dispatcher hands to
+/// cauce/tab. Never on-chain: the datum itself stays `SettlementDatum`.
+pub type TabDatum {
+  owner: Address,
+  agent_vkey: ByteArray,
+  payee: Address,
+  tab_id: OutputReference,
+  claimed: Int,
+  fees: Int,
+  expiry: Int,
+}
+
 pub type SettlementRedeemer {
   /// Order: the relayer signs the transaction. The Base tx hash is for audit.
   Release { base_tx_hash: ByteArray }

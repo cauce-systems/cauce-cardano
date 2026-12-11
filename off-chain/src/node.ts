@@ -200,3 +200,6 @@ export async function topupOnDevnet(
   }
   return false;
 }
+
+// Launching and reading our Settings instance (Node: builds and submits).
+export * from "./settings-deploy.js";

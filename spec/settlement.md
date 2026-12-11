@@ -78,8 +78,13 @@ Settings holds fees and caps only (decision D4). Keys and addresses are
 parameters: they change rarely, and a wrong one should not be one Settings
 update away.
 
-Launch values for the demo: `pool_fee_bps = 100`, `cauce_fee_bps = 100`. The
-caps are set at launch and listed in the README with the deployment.
+Launch values for the demo (#12): `pool_fee_bps = 100`, `cauce_fee_bps = 100`,
+`max_order_price = 50_000_000` (50 ADA) and `outside_cap = 1_000_000_000`
+(1 000 ADA). As data, `current` is `Constr 0 [100, 100, 50000000,
+1000000000]`. The deployer's key is both the proposer and the applier, and
+the apply delay is 1 hour. `just -f off-chain/Justfile deploy-settings`
+launches an instance with these values and prints its `settings_policy`; the
+README lists the deployment.
 
 **How a validator reads Settings.** Settings is a **reference input**, never
 spent. The validator looks for the reference inputs whose value holds a
@@ -538,6 +543,9 @@ guarantee:
 
 - Validator: `on-chain/validators/settlement.ak` (Aiken), with the mode logic
   in `on-chain/lib/cauce/order.ak` and `on-chain/lib/cauce/tab.ak`, and the
-  Settings read in `on-chain/lib/cauce/settings.ak`.
+  Settings read in `on-chain/lib/cauce/settings.ak`. The validator itself
+  checks the datum and the redeemer's mode, enforces Rule S0 for every
+  redeemer, and reads Settings for `Release` and `Claim` before handing over
+  to the mode logic.
 - Transactions: `off-chain/` (MeshJS), B-04 (#20).
 - Compiled validator: `blueprint/plutus.json`, title `settlement.settlement.spend`.

@@ -1,14 +1,25 @@
 //// Settlement contract: conditional payments and prepaid tabs.
-//// Spec: spec/settlement.md. Skeleton: every path rejects until it is
-//// implemented (Order: A-01 #9, Tab: A-02 #10).
+//// Spec: spec/settlement.md.
+////
+//// This validator only dispatches: it decodes the datum and redeemer, rejects
+//// a redeemer of the other mode, enforces Rule S0 for every redeemer, reads
+//// Settings for `Release` and `Claim` (cauce/settings), and hands each
+//// redeemer to its rules in cauce/order (A-01 #9) or cauce/tab (A-02 #10).
 
-use aiken/crypto.{VerificationKeyHash}
-use cardano/address.{Address}
+use aiken/collection/list
+use aiken/crypto.{ScriptHash, VerificationKeyHash}
+use cardano/address.{Address, Inline, Script, VerificationKey}
 use cardano/assets.{PolicyId}
-use cardano/transaction.{OutputReference, Transaction, placeholder}
+use cardano/transaction.{
+  Input, NoDatum, Output, OutputReference, Transaction, placeholder,
+}
+use cauce/fixtures
+use cauce/order
+use cauce/settings
+use cauce/tab
 use cauce/types.{
-  Cancel, Claim, Close, Order, Refund, Release, SettlementDatum,
-  SettlementRedeemer, Tab,
+  Cancel, CauceSettings, Claim, Close, Order, OrderDatum, Refund, Release,
+  SettlementDatum, SettlementRedeemer, Tab, TabDatum,
 }
 
 validator settlement(
@@ -19,19 +30,63 @@ validator settlement(
   spend(
     datum: Option<SettlementDatum>,
     redeemer: SettlementRedeemer,
-    _own_ref: OutputReference,
-    _tx: Transaction,
+    own_ref: OutputReference,
+    tx: Transaction,
   ) {
     expect Some(datum) = datum
-    when (datum, redeemer) is {
-      (Order { .. }, Release { .. }) ->
-        fail @"settlement: Release not implemented (#9)"
-      (Order { .. }, Refund) -> fail @"settlement: Refund not implemented (#9)"
-      (Order { .. }, Cancel) -> fail @"settlement: Cancel not implemented (#9)"
-      (Tab { .. }, Claim { .. }) ->
-        fail @"settlement: Claim not implemented (#10)"
-      (Tab { .. }, Close) -> fail @"settlement: Close not implemented (#10)"
-      _ -> fail @"settlement: the redeemer doesn't match the datum's mode"
+    let (own, own_hash) = own_settlement_input(own_ref, tx)
+    when datum is {
+      Order { buyer, order_hash, price, deadline } -> {
+        let order_datum = OrderDatum { buyer, order_hash, price, deadline }
+        when redeemer is {
+          Release { base_tx_hash } -> {
+            // Settings first: without a valid one, Release fails here.
+            let fees_and_caps = settings.read(settings_policy, tx)
+            order.release(
+              relayer,
+              pool_address,
+              fees_and_caps,
+              order_datum,
+              base_tx_hash,
+              own,
+              own_hash,
+              tx,
+            )
+          }
+          Refund -> order.refund(order_datum, own, own_hash, tx)
+          Cancel -> order.cancel(relayer, order_datum, own, own_hash, tx)
+          _ -> fail @"settlement: the redeemer doesn't match the datum's mode"
+        }
+      }
+      Tab { owner, agent_vkey, payee, tab_id, claimed, fees, expiry } -> {
+        let tab_datum = TabDatum {
+          owner,
+          agent_vkey,
+          payee,
+          tab_id,
+          claimed,
+          fees,
+          expiry,
+        }
+        when redeemer is {
+          Claim { amount, signature } -> {
+            // Settings first: without a valid one, Claim fails here.
+            let fees_and_caps = settings.read(settings_policy, tx)
+            tab.claim(
+              pool_address,
+              fees_and_caps,
+              tab_datum,
+              amount,
+              signature,
+              own,
+              own_hash,
+              tx,
+            )
+          }
+          Close -> tab.close(pool_address, tab_datum, own, own_hash, tx)
+          _ -> fail @"settlement: the redeemer doesn't match the datum's mode"
+        }
+      }
     }
   }
 
@@ -40,9 +95,33 @@ validator settlement(
   }
 }
 
+/// Rule S0: the input being validated, and the settlement script hash (its
+/// payment credential). Fails unless it is the only input of the transaction
+/// whose payment credential is that script, whatever its stake credential.
+fn own_settlement_input(
+  own_ref: OutputReference,
+  tx: Transaction,
+) -> (Input, ScriptHash) {
+  expect Some(own) = transaction.find_input(tx.inputs, own_ref)
+  expect Script(own_hash) = own.output.address.payment_credential
+  expect
+    list.count(
+      tx.inputs,
+      fn(input) { input.output.address.payment_credential == Script(own_hash) },
+    ) == 1
+  (own, own_hash)
+}
+
 // --------------------------------- TESTS --------------------------------------
-// The skeleton rejects every path. #9 and #10 replace these with the INV-n
-// tests named in spec/settlement.md.
+// The order and tab rules are skeletons that reject every path until #9 and
+// #10 implement them and add the INV-n tests named in spec/settlement.md.
+// The dispatcher's own rules are tested here.
+
+const settlement_hash: ScriptHash =
+  #"5e771e00000000000000000000000000000000000000000000000000"
+
+const test_ref: OutputReference =
+  OutputReference { transaction_id: #"0e", output_index: 0 }
 
 fn order() -> SettlementDatum {
   Order {
@@ -65,18 +144,145 @@ fn tab() -> SettlementDatum {
   }
 }
 
-fn run(datum: SettlementDatum, redeemer: SettlementRedeemer) -> Bool {
+/// An input at the settlement script, with this stake credential.
+fn settlement_input(ref: OutputReference, stake: Option<ScriptHash>) -> Input {
+  Input {
+    output_reference: ref,
+    output: Output {
+      address: Address {
+        payment_credential: Script(settlement_hash),
+        stake_credential: when stake is {
+          None -> None
+          Some(hash) -> Some(Inline(VerificationKey(hash)))
+        },
+      },
+      value: assets.from_lovelace(10_000_000),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+}
+
+/// A fee input from someone's key address.
+fn wallet_input() -> Input {
+  Input {
+    output_reference: OutputReference { transaction_id: #"fe", output_index: 0 },
+    output: Output {
+      address: address.from_verification_key(#"0f"),
+      value: assets.from_lovelace(5_000_000),
+      datum: NoDatum,
+      reference_script: None,
+    },
+  }
+}
+
+/// Spends our settlement input and a wallet input. `refs` are the reference
+/// inputs.
+fn tx_with(refs: List<Input>) -> Transaction {
+  Transaction {
+    ..placeholder,
+    inputs: [wallet_input(), settlement_input(test_ref, None)],
+    reference_inputs: refs,
+  }
+}
+
+/// Spends our settlement input with a valid Settings reference input.
+fn with_settings() -> Transaction {
+  tx_with([fixtures.settings_input(fixtures.launch_settings())])
+}
+
+fn run_in(
+  tx: Transaction,
+  datum: SettlementDatum,
+  redeemer: SettlementRedeemer,
+) -> Bool {
   settlement.spend(
-    #"00",
+    fixtures.settings_policy,
     #"01",
     address.from_script(#"02"),
     Some(datum),
     redeemer,
-    OutputReference { transaction_id: #"00", output_index: 0 },
-    placeholder,
+    test_ref,
+    tx,
   )
 }
 
+fn run(datum: SettlementDatum, redeemer: SettlementRedeemer) -> Bool {
+  run_in(with_settings(), datum, redeemer)
+}
+
+// Rule S0, the half of INV-11 the dispatcher enforces. The other half (every
+// payout carries the `own_ref` tag) is #9's and #10's.
+test inv_11_no_double_satisfaction() {
+  // One settlement input among other inputs: found, with the script hash.
+  let (own, own_hash) = own_settlement_input(test_ref, with_settings())
+  own.output_reference == test_ref && own_hash == settlement_hash
+}
+
+test inv_11_two_settlement_inputs_fail() fail {
+  // A second settlement UTxO, under another stake credential, in the same tx.
+  let other = OutputReference { transaction_id: #"0e", output_index: 1 }
+  let tx = Transaction {
+    ..with_settings(),
+    inputs: [
+      settlement_input(test_ref, None),
+      settlement_input(other, Some(#"57a4e0")),
+    ],
+  }
+  run_in(tx, order(), Refund)
+}
+
+test inv_11_two_settlement_inputs_fail_in_s0() fail {
+  let other = OutputReference { transaction_id: #"0e", output_index: 1 }
+  let tx = Transaction {
+    ..with_settings(),
+    inputs: [
+      settlement_input(test_ref, None),
+      settlement_input(other, Some(#"57a4e0")),
+    ],
+  }
+  let (own, _) = own_settlement_input(test_ref, tx)
+  own.output_reference == test_ref
+}
+
+test s0_fails_when_own_input_is_missing() fail {
+  let (own, _) = own_settlement_input(test_ref, placeholder)
+  own.output_reference == test_ref
+}
+
+test s0_fails_when_own_input_is_not_a_script() fail {
+  let tx = Transaction { ..placeholder, inputs: [wallet_input()] }
+  let (own, _) = own_settlement_input(wallet_input().output_reference, tx)
+  own.output_reference == test_ref
+}
+
+// INV-12, dispatcher part: Release and Claim read Settings before their rules
+// run, so without a Settings reference input they fail in `settings.read`
+// ("expect [Input { .. }] = list.filter(..)" in the trace), never reaching the
+// skeleton. The full test also covers a passing Release and Claim, and
+// Refund, Cancel and Close working without Settings; #9 and #10 extend it.
+test inv_12_settings_required_and_checked() fail {
+  run_in(tx_with([]), order(), Release { base_tx_hash: #"00" })
+}
+
+test inv_12_claim_without_settings_fails() fail {
+  run_in(tx_with([]), tab(), Claim { amount: 1, signature: #"00" })
+}
+
+test inv_12_release_with_bad_settings_fails() fail {
+  let too_high = CauceSettings {
+    ..fixtures.launch_settings(),
+    pool_fee_bps: 301,
+  }
+  run_in(
+    tx_with([fixtures.settings_input(too_high)]),
+    order(),
+    Release { base_tx_hash: #"00" },
+  )
+}
+
+// With Rule S0 met and a valid Settings input, each redeemer reaches its
+// skeleton, which rejects.
 test skeleton_rejects_release() fail {
   run(order(), Release { base_tx_hash: #"00" })
 }
@@ -97,6 +303,27 @@ test skeleton_rejects_close() fail {
   run(tab(), Close)
 }
 
+// INV-15, dispatcher part.
 test skeleton_rejects_mismatched_mode() fail {
   run(order(), Close)
+}
+
+test rejects_claim_on_an_order() fail {
+  run(order(), Claim { amount: 1, signature: #"00" })
+}
+
+test rejects_release_on_a_tab() fail {
+  run(tab(), Release { base_tx_hash: #"00" })
+}
+
+test rejects_missing_datum() fail {
+  settlement.spend(
+    fixtures.settings_policy,
+    #"01",
+    address.from_script(#"02"),
+    None,
+    Refund,
+    test_ref,
+    with_settings(),
+  )
 }

@@ -17,6 +17,11 @@ node_modules/
 # connection seam and is committed.
 off-chain/.env
 
+# Left behind by the yaci-devkit CLI in the directory it runs from
+logs/
+yaci-cli.history
+.yaci-devnet.log
+
 # IDE
 .idea/
 .vscode/
@@ -29,3 +34,6 @@ Thumbs.db
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/
