@@ -166,6 +166,16 @@ describe("validity windows", () => {
     expect(windowAfter(NOW, BigInt(NOW - 60_000)).from).toBe(NOW - 60_000 + 1);
     expect(() => windowAfter(NOW, BigInt(NOW + 20_000))).toThrow(/Too early.*31 s/);
   });
+
+  // Yaci's devnet (k = 100, f = 1, 1 s slots) knows slot times only 3k/f =
+  // 300 s past its tip. Its built-in node (yano) rejects a later upper bound
+  // with PastHorizon (#65). The horizon counts from the tip, which lags the
+  // clock, so every window ends at least 60 s inside it.
+  it("ends every window at most 240 s after now, however far the deadline is", () => {
+    const far = BigInt(NOW + 24 * 60 * 60 * 1000);
+    expect(windowBefore(NOW, far).until - NOW).toBeLessThanOrEqual(300_000 - 60_000);
+    expect(windowAfter(NOW, BigInt(NOW - 60_000)).until - NOW).toBeLessThanOrEqual(300_000 - 60_000);
+  });
 });
 
 describe("orders", () => {
