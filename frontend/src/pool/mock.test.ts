@@ -29,7 +29,7 @@ describe("mock pool", () => {
 
   it("checks a transaction against the pool as it is when it is claimed, not when it started", async () => {
     const ADA = 1_000_000n;
-    const initial = { ...SAMPLE_POOL, cardanoLovelace: 0n, outsideLovelace: 1_000n * ADA, shares: 1_000n * ADA };
+    const initial = { ...SAMPLE_POOL, cardanoLovelace: 0n, outsideLovelace: 1_000n * ADA, shares: 1_000n * ADA, cauceOwedLovelace: 0n };
     const adapter = createMockPool({ initial, confirmAfterMs: 5, buildMs: 20 });
     const wallet = sampleWallet();
     const dep = await adapter.deposit(1_000n * ADA, wallet); // 1,000 shares; 1,000 ADA on Cardano

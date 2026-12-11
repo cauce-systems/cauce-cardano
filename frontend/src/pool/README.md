@@ -1,57 +1,71 @@
 # Pool adapter
 
 The dashboard's pool screen (`#/pool`) talks to the pool only through
-`PoolAdapter` (`types.ts`). Today it runs on a mock (`mock.ts`) with sample
-numbers. This page is for whoever wires the real chain once the pool validator
-(#11) and its off-chain transactions (#20) land.
+`PoolAdapter` (`types.ts`). `index.ts` picks the chain adapter (`chain.ts`)
+when the chain the dashboard reads has a pool deployed, and the sample pool
+(`mock.ts`) otherwise.
 
 ## Files
 
 | File | What it is |
 |---|---|
 | `types.ts` | `PoolState`, `Position`, `PoolAdapter`: the interface, with units and errors documented per method |
-| `math.ts` | The share math of `spec/pool.md` (V = B + O, floor(d·S/V), floor(m·V/S)), for estimates and limits |
+| `math.ts` | The share math of `spec/pool.md` (V = B + O − F, floor(d·S/V), floor(m·V/S), what Cardano can pay), for estimates and limits |
 | `amounts.ts` | ADA text ↔ lovelace, shares text ↔ base units, formatting. bigint only |
 | `errors.ts` | `PoolBusyError`, `PoolRuleError`, `WalletError`. All are `DisplayableError`s: their message is shown as is |
 | `retry.ts` | `withContentionRetry`: one automatic retry with fresh state when the pool UTxO was taken |
 | `adapterContract.ts` | The vitest suite every adapter must pass |
+| `chain.ts` | The chain adapter: reads the pool and Settings UTxOs, builds deposits and redemptions with the `off-chain/` library, signs with the CIP-30 wallet |
+| `deployment.ts` | Which pool the chain adapter uses: the deployment record `off-chain/` committed for the network, rebuilt from the bundled blueprint and checked against it |
 | `mock.ts` | The sample adapter. `?mockBusy=N` in the URL makes the next N submissions busy |
 | `index.ts` | Picks the adapter. The only file that names an implementation |
 
-## Wiring the chain adapter
+## Which adapter runs
 
-1. Write `chain.ts` exporting `createChainPool(...)`: PoolAdapter. Build the
-   transactions with the `off-chain/` library (D-02), never by reading
-   `on-chain/`. The wallet arrives as a CIP-30 API object (`Cip30Api` in
-   `../wallet/cip30.ts`); MeshJS can wrap it for signing.
-2. `getPool()`: find the pool UTxO (the one holding `(share_policy, "pool")`)
-   and the payouts at the pool address. **Check the pool UTxO's address and
-   datum before returning it** (spec/pool.md › Trust assumptions: the launch
-   is trusted). Return `source: "chain"`. `cardanoLovelace` is B, including
-   payouts the deposit or redeem transaction collects. `outsideCapLovelace`
-   comes from Settings.
-3. `deposit` / `redeem`: resolve once the wallet signed and the transaction is
-   submitted. Map failures:
-   - the pool UTxO was spent before ours landed (input already spent,
-     `BadInputsUTxO`) → `PoolBusyError`
-   - a rule the validator would reject (0 shares, last share, payout above B)
-     → `PoolRuleError` with a message that says how to fix it. Check these
-     before asking the wallet to sign.
-   - CIP-30 errors (declined: code 2 / -3) → `WalletError` (see
-     `walletErrorMessage`)
-4. `awaitConfirmation(txHash)`: poll the provider (`chain.provider` from
-   `../config.ts`: devnet, Blockfrost or Koios) until the transaction is in a
-   block; reject if it expires (past its validity interval) so the screen can
-   say it never landed.
-5. `explorerUrl`: Cardanoscan for preprod
-   (`https://preprod.cardanoscan.io/transaction/<hash>`), `undefined` on devnet.
-6. Run the contract against it: a `chain.test.ts` that calls
-   `poolAdapterContract("chain", setup)` with a devnet and a funded wallet.
-7. In `index.ts`, use the chain adapter when the pool is configured (blueprint
-   has `pool.pool.spend`, Settings has a pool address) and keep the mock as the
-   fallback, so the screen degrades instead of breaking (golden rule 2). Set
-   `poolSource` to match: the sample wallet is offered only for sample data.
+`deployment.ts` takes the record `just -f off-chain/Justfile deploy-cauce`
+wrote for the network in `../.env` (`off-chain/deployments/preprod.json`,
+imported through the library's package exports), rebuilds `share`, `pool` and
+`settlement` from the blueprint the library bundles, and uses the chain
+adapter only if they hash to what the record says was deployed. Otherwise the
+screen shows sample data and the console says why:
 
-Screens don't change: they already handle building, submitted, pending,
-confirmed, busy (retry once, then a Notice with Retry), rule errors and wallet
-errors.
+- a local devnet (`INDEXER_URL` set): no record is committed for it
+- a network with no record (preview, mainnet)
+- no blueprint bundled (on-chain/ not built), golden rule 2
+- the validators changed since the deploy: the record no longer matches
+
+With the chain adapter, the "Sample data" labels and the sample wallet go away
+(`poolSource`).
+
+## The chain adapter
+
+- **Reading.** `getPool()` reads the UTxOs at the pool address and checks the
+  pool UTxO with the library's `readPool` before showing it (spec/pool.md ›
+  Trust assumptions: one UTxO with the pool NFT, at the pool script, only
+  lovelace and the NFT, a `PoolDatum`). B is that UTxO's lovelace, O and S
+  and F (`cauce_owed`) come from its datum, the cap from Settings. Payouts
+  beside it are reported (`payoutsLovelace`) but not counted: only the
+  relayer's Rebalance collects them.
+- **Provider.** The order in `../config.ts`: the devnet's `INDEXER_URL`, a
+  Blockfrost project ID, then Koios. Koios sends no CORS headers, so the
+  browser reaches it through `/koios/<network>` on the dev and preview
+  servers (`vite.config.ts`). A static build served elsewhere needs a
+  Blockfrost key.
+- **Deposit and redeem.** The rules of spec/pool.md are checked first
+  (`PoolRuleError`, the wallet is never asked). Then `depositParts` /
+  `redeemParts` from `off-chain/` against the pool UTxO just read, built by
+  MeshJS's `TxBuilder` with the CIP-30 wallet as payer, signed by it,
+  submitted through the provider. Failures map as `types.ts` says: a spent
+  pool UTxO (`BadInputsUTxO`, an unknown input) → `PoolBusyError`; a script
+  that would fail → `PoolRuleError`; declined, short of ADA or collateral →
+  `WalletError`.
+- **Confirmation.** Found by hash, or, as off-chain's `submitAndWait` does,
+  by its inputs: all spent means it landed; some spent while others stay
+  means another transaction won and it never will.
+- **Tests.** `chain.test.ts` runs against a fake provider and builder.
+  `chain.devnet.test.ts` runs `adapterContract.ts` against a devnet with
+  real transactions: `just -f devnet/Justfile dev`, then
+  `just -f frontend/Justfile test`.
+
+Screens don't change: they handle building, submitted, pending, confirmed,
+busy (retry once, then a Notice with Retry), rule errors and wallet errors.

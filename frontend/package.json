@@ -13,9 +13,11 @@
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@fontsource-variable/newsreader": "^5.3.1",
+    "@meshsdk/core": "2.0.1",
     "@radix-ui/react-dialog": "^1.1.23",
     "@radix-ui/react-tabs": "^1.1.21",
     "@radix-ui/react-toast": "^1.2.24",
+    "cauce-cardano-off-chain": "file:../off-chain",
     "clsx": "^2.1.1",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
@@ -23,6 +25,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@meshsdk/core-cst": "2.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
@@ -31,6 +34,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^8.4.2",
+    "vite-plugin-node-polyfills": "0.28.0",
     "vitest": "^5.1.2"
   },
   "engines": {

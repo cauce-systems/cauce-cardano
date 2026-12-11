@@ -17,10 +17,12 @@
     "./node": {
       "types": "./dist/node.d.ts",
       "import": "./dist/node.js"
-    }
+    },
+    "./deployments/*.json": "./deployments/*.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "deployments"
   ],
   "scripts": {
     "bundle-blueprint": "node scripts/bundle-blueprint.mjs",
