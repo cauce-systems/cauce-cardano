@@ -27,12 +27,14 @@
     "prebuild": "npm run bundle-blueprint",
     "build": "tsc",
     "pretypecheck": "npm run bundle-blueprint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p bench/tsconfig.json",
     "prestart": "npm run bundle-blueprint",
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
     "test": "vitest run --passWithNoTests --no-file-parallelism",
     "deploy-settings": "tsx src/deploy-settings.ts deploy",
+    "prebench": "npm run bundle-blueprint",
+    "bench": "tsx bench/server.ts",
     "check-settings": "tsx src/deploy-settings.ts check"
   },
   "dependencies": {

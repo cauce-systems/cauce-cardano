@@ -44,3 +44,6 @@ on-chain/plutus.json
 
 # Agent worktrees (Claude Code)
 .claude/worktrees/
+
+# The test bench's saved instance per public network (off-chain/bench)
+off-chain/.bench/

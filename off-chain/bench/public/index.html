@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cauce test bench</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink: #1d232b; --muted: #5d6773; --line: #d9dee4; --bg: #f6f7f9; --ok: #17733a; --bad: #b42318; --run: #8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 14px 24px; background: #fff; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 16px; padding: 16px 24px; align-items: start; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+  section h2 { font-size: 15px; margin: 0 0 4px; }
+  .why { color: var(--muted); margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+  label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+  input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; min-width: 90px; }
+  button { font: inherit; padding: 5px 10px; border: 1px solid #b9c2cc; border-radius: 4px; background: #fff; cursor: pointer; }
+  button:hover { background: #eef1f4; }
+  button:disabled { opacity: .5; cursor: default; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 6px 0; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .banner { padding: 10px 14px; border-radius: 6px; margin: 16px 24px 0; }
+  .banner.warn { background: #fff4e5; border: 1px solid #f5c27a; }
+  .banner.bad { background: #fdecea; border: 1px solid #f1a8a0; }
+  .tag { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #eef1f4; }
+  .ok { color: var(--ok); } .failed { color: var(--bad); } .running { color: var(--run); }
+  .entry { border-bottom: 1px solid var(--line); padding: 8px 0; }
+  .entry .head { display: flex; gap: 8px; align-items: baseline; }
+  .entry details { margin-top: 4px; }
+  .entry pre { white-space: pre-wrap; word-break: break-all; font-size: 11px; background: #f3f4f6; padding: 6px; border-radius: 4px; max-height: 200px; overflow: auto; }
+  .empty { color: var(--muted); font-style: italic; }
+  #log { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cauce test bench</h1>
+  <span id="network" class="tag">…</span>
+  <span id="chain" class="tag">…</span>
+  <button id="refresh" type="button">Refresh</button>
+  <span class="why">Test keys only. Every button is one real transaction (or one signature), run one at a time.</span>
+</header>
+<div id="banners"></div>
+<main>
+  <div>
+    <section>
+      <h2>1. Test wallets</h2>
+      <p class="why">One test mnemonic gives one address per role. On the devnet, Fund tops a role up from the faucet; on preprod, send test ADA from the public faucet to the address.</p>
+      <div id="roles" class="empty">Loading…</div>
+    </section>
+
+    <section>
+      <h2>2. The bench's own instance</h2>
+      <p class="why">Launches a separate copy of everything for the bench: our Settings (1% pool fee, 1% Cauce fee, orders up to 50 ADA), the pool with a first deposit, and the settlement contract with the bench's relayer key. It never touches the demo's instance. Setting up again starts a new instance.</p>
+      <form data-action="setup"><label>First pool deposit (ADA)<input name="d0" value="10"></label><button>Set up</button></form>
+      <div id="instance" class="empty">Not set up yet.</div>
+    </section>
+
+    <section>
+      <h2>3. The agent's mandate wallet</h2>
+      <p class="why">The owner's money that the agent can spend only within caps: one purchase at a time up to a cap, a total per period, and only into the settlement contract. The period is fixed time slots (e.g. 30 days; use minutes to see it roll over).</p>
+      <form data-action="mandateCreate">
+        <label>Per purchase (ADA)<input name="perPurchase" value="51"></label>
+        <label>Per period (ADA)<input name="perPeriod" value="100"></label>
+        <label>Period (minutes)<input name="periodMinutes" value="60"></label>
+        <label>Fund with (ADA)<input name="fund" value="120"></label>
+        <button>Create</button>
+      </form>
+      <form data-action="mandateDeposit"><label>Deposit (ADA)<input name="ada" value="50"></label><button>Deposit</button></form>
+      <div id="mandate" class="empty">No mandate wallet yet.</div>
+    </section>
+
+    <section>
+      <h2>4. Orders (conditional payments)</h2>
+      <p class="why">The agent locks price + 1% + 1% from the mandate wallet. Before the deadline the relayer releases it (it paid on Base) and the whole order goes to the pool. After the deadline anyone can refund it to the buyer; the relayer can cancel any time.</p>
+      <form data-action="lock">
+        <label>What<input name="what" value="a test API call"></label>
+        <label>Price (ADA)<input name="price" value="5"></label>
+        <label>Deadline in (minutes)<input name="deadlineMinutes" value="10"></label>
+        <button>Lock from the mandate wallet</button>
+      </form>
+      <div id="orders" class="empty">—</div>
+    </section>
+
+    <section>
+      <h2>5. Tabs (prepaid, paid with signed vouchers)</h2>
+      <p class="why">The owner prepays a tab for one payee. The agent signs vouchers off-chain with the running total; the payee claims the newest one (99% to a provider, 1% accrues for Cauce). After expiry anyone closes it: the rest goes back to the owner.</p>
+      <form data-action="tabOpen">
+        <label>Payee<select name="payee"><option value="provider">API provider</option><option value="pool">the pool</option></select></label>
+        <label>Balance (ADA)<input name="balance" value="20"></label>
+        <label>Expires in (minutes)<input name="expiryMinutes" value="5"></label>
+        <button>Open</button>
+      </form>
+      <div id="tabs" class="empty">—</div>
+    </section>
+
+    <section>
+      <h2>6. Pool</h2>
+      <p class="why">Investors deposit ADA for shares and redeem shares for ADA, at value per share = (ADA in the pool + money outside Cardano − Cauce's fees held) ÷ shares. Released orders wait as payouts until the relayer collects them (Rebalance in), reporting what it still has outside.</p>
+      <form data-action="deposit"><label>Deposit (ADA)<input name="ada" value="20"></label><button>Deposit</button></form>
+      <form data-action="redeem"><label>Redeem (shares)<input name="shares" value="5"></label><button>Redeem</button></form>
+      <form data-action="rebalanceIn"><label>Still outside Cardano after this (ADA)<input name="outside" value="0"></label><button>Rebalance in (relayer)</button></form>
+      <form data-action="rebalanceOut"><label>Send out to fund Base (ADA)<input name="ada" value="5"></label><button>Rebalance out (relayer)</button></form>
+      <form data-action="payTreasury"><button>Pay the treasury (from 10 ADA owed)</button></form>
+      <div id="pool" class="empty">—</div>
+    </section>
+  </div>
+
+  <section id="log">
+    <h2>Log</h2>
+    <p class="why">Newest first. Failures say why in plain words; the raw error is underneath.</p>
+    <div id="entries" class="empty">Nothing yet.</div>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
