@@ -4,6 +4,9 @@ build/
 dist/
 # Generated code (e.g. blueprint bundled into the off-chain library)
 *.generated.ts
+# The CIP-57 blueprint, written by the on-chain build (`just build`)
+on-chain/plutus.json
+blueprint/plutus.json
 
 # Dependencies
 node_modules/
@@ -13,6 +16,11 @@ node_modules/
 # The off-chain secrets file (MNEMONIC). The root .env is the shared
 # connection seam and is committed.
 off-chain/.env
+
+# Left behind by the yaci-devkit CLI in the directory it runs from
+logs/
+yaci-cli.history
+.yaci-devnet.log
 
 # IDE
 .idea/
@@ -30,3 +38,9 @@ devnet/.yaci-devnet.log
 devnet/yaci-cli.history
 blueprint/plutus.json
 on-chain/plutus.json
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/

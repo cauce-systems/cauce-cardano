@@ -1,8 +1,11 @@
 {
   "name": "cauce-cardano-off-chain",
   "version": "0.0.0",
-  "description": "Off-chain GiftCard bindings for cauce-cardano — importable as a library",
+  "description": "Off-chain bindings for the cauce-cardano validators, importable as a library",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -28,11 +31,14 @@
     "prestart": "npm run bundle-blueprint",
     "start": "tsx src/cli.ts",
     "pretest": "npm run bundle-blueprint",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests --no-file-parallelism",
+    "deploy-settings": "tsx src/deploy-settings.ts deploy",
+    "check-settings": "tsx src/deploy-settings.ts check"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",
     "@meshsdk/core": "2.0.1",
+    "@meshsdk/core-cst": "2.0.1",
     "@x402/core": "2.33.0",
     "@x402/evm": "2.33.0",
     "@x402/express": "2.33.0",
@@ -43,7 +49,7 @@
   },
   "devDependencies": {
     "@types/express": "5.0.6",
-    "@types/node": "^22.0.0",
+    "@types/node": "^24.19.5",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0",
     "vitest": "^2.0.0"

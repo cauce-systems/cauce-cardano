@@ -9,8 +9,6 @@ import {
   YaciProvider,
 } from "@meshsdk/core";
 
-import { GiftCardContract } from "./contract.js";
-
 // Node-only helpers: reading configuration from the environment and wiring up a
 // provider + wallet. Importing this in a browser bundle would pull in `node:fs`
 // (via dotenv); frontends import the package root ("." → ./contract), which
@@ -38,7 +36,7 @@ export type ProviderConfig =
   | { kind: "yaci"; url: string; adminUrl?: string }
   | { kind: "blockfrost"; url: string };
 
-export type GiftCardEnv = {
+export type ChainEnv = {
   network: Network;
   networkId: 0 | 1;
   provider: ProviderConfig;
@@ -46,7 +44,7 @@ export type GiftCardEnv = {
 };
 
 export type EnvResult =
-  | { ok: true; env: GiftCardEnv }
+  | { ok: true; env: ChainEnv }
   | { ok: false; missing: string[] };
 
 /**
@@ -124,7 +122,7 @@ export function createProvider(config: ProviderConfig): ChainProvider {
  * the latest block's time and slot.
  */
 export async function resolveNetwork(
-  env: GiftCardEnv,
+  env: ChainEnv,
   provider: ChainProvider,
 ): Promise<NetworkInput> {
   if (env.provider.kind !== "yaci") return env.network;
@@ -157,20 +155,17 @@ export async function resolveNetwork(
 
 /**
  * Wire up a provider (Yaci devnet or Demeter, per the environment), a
- * mnemonic-backed MeshWallet, and a GiftCardContract. The contract uses the
- * blueprint bundled at build time. The wallet is initialized and ready to use.
- * Backend convenience; a frontend passes its CIP-30 wallet API and constructs
- * GiftCardContract directly.
+ * mnemonic-backed MeshWallet, and the network to build for. The wallet is
+ * initialized and ready to use. Backend convenience; a frontend passes its
+ * CIP-30 wallet API instead.
  */
-export async function createGiftCardContractFromEnv(options: {
-  env: GiftCardEnv;
-}): Promise<{
-  contract: GiftCardContract;
+export async function createWalletFromEnv(options: { env: ChainEnv }): Promise<{
   wallet: MeshWallet;
   provider: ChainProvider;
+  network: NetworkInput;
 }> {
   const { env } = options;
-  // The wallet and the contract share this one provider object on purpose:
+  // Transaction builders must share this one provider object with the wallet:
   // MeshWallet reads its UTxOs through the provider's shared cache (kept for
   // 10 s), and each transaction's submit() clears that cache, so the next
   // build sees the UTxOs the last one spent as gone.
@@ -183,14 +178,9 @@ export async function createGiftCardContractFromEnv(options: {
   });
   await wallet.init();
 
-  const contract = new GiftCardContract({
-    provider,
-    network: await resolveNetwork(env, provider),
-    wallet,
-  });
-
-  return { contract, wallet, provider };
+  return { wallet, provider, network: await resolveNetwork(env, provider) };
 }
+
 /**
  * On a local Yaci devnet, fund an address from the built-in faucet so a fresh
  * wallet has something to spend. No-op on Demeter (use a pre-funded wallet
@@ -210,3 +200,9 @@ export async function topupOnDevnet(
   }
   return false;
 }
+
+// Launching and reading our Settings instance (Node: builds and submits).
+export * from "./settings-deploy.js";
+
+// Launching the agent's mandate wallet and locking orders from it (Node).
+export * from "./mandate-wallet-deploy.js";

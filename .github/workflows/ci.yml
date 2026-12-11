@@ -1,0 +1,33 @@
+# Runs the same aggregate targets as a developer: `just build` and `just test`.
+# There is no yaci-devkit here, so the devnet stage skips itself, and the
+# devnet end-to-end tests (#15) stay a local check until we add it.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6.1.0
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc # one source of truth for the Node version
+
+      - uses: aiken-lang/setup-aiken@v1.0.4
+        with:
+          version: v1.1.24 # keep in step with on-chain/aiken.toml
+
+      - uses: extractions/setup-just@v4
+
+      - run: just build
+      - run: just test
