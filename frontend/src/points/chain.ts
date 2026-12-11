@@ -14,12 +14,16 @@ export function createChainPoints(opts: {
   policyId: string;
   // Points inside open orders sit here; they aren't anyone's yet.
   settlementAddress?: string;
+  // Replaces Koios's own address: in a browser, the dev server's relay
+  // (Koios sends no CORS headers).
+  koiosUrl?: string;
   fetch?: Fetch;
 }): PointsAdapter {
   const f = opts.fetch ?? fetch;
   return {
     async getLeaderboard(): Promise<PointsReport> {
-      const holders = await readHolders(f, opts.provider, opts.policyId);
+      const provider = opts.provider.kind === "koios" && opts.koiosUrl ? { ...opts.provider, url: opts.koiosUrl } : opts.provider;
+      const holders = await readHolders(f, provider, opts.policyId);
       const entries = rankHolders(holders, opts.settlementAddress ? [opts.settlementAddress] : []);
       return {
         source: "chain",

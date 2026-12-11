@@ -61,6 +61,16 @@ describe("points leaderboard (#30)", () => {
     expect(koios.mock.calls[0][0]).toContain(`asset_addresses?_asset_policy=${POLICY}&_asset_name=706f696e7473`);
     expect(r.entries).toEqual([{ rank: 1, address: "addr_k", points: 7n }]);
 
+    // In a browser, through the dev server's relay.
+    const relayed = vi.fn().mockResolvedValue(answer(200, []));
+    await createChainPoints({
+      provider: { kind: "koios", url: "https://preprod.koios.rest/api/v1" },
+      policyId: POLICY,
+      koiosUrl: "http://localhost:5173/koios/preprod/api/v1",
+      fetch: relayed,
+    }).getLeaderboard();
+    expect(relayed.mock.calls[0][0]).toMatch(/^http:\/\/localhost:5173\/koios\/preprod\/api\/v1\/asset_addresses\?/);
+
     const none = vi.fn().mockResolvedValue(answer(404, { message: "not found" }));
     const empty = await createChainPoints({ provider: { kind: "devnet", url: "http://x" }, policyId: POLICY, fetch: none }).getLeaderboard();
     expect(empty.entries).toEqual([]);
