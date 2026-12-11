@@ -35,6 +35,26 @@ export interface RelayerClient {
   status(orderHash: string): Promise<OrderStatus>;
 }
 
+/** What the gateway says about one route (GET /routes). */
+export type GatewayRoute = { id: string; priceLovelace: bigint; payee: string };
+
+export interface GatewayClient {
+  route(id: string): Promise<GatewayRoute | undefined>;
+  /** One call through the gateway: `/g/<route>/<path>?<query>` with the tab headers. */
+  call(routeId: string, path: string, query: Record<string, string>, headers: Record<string, string>): Promise<{ status: number; text: string }>;
+}
+
+/** The agent's prepaid tabs (#21): the gateway to call through and how to open one from the agent's wallet. */
+export type TabsContext = {
+  gateway: GatewayClient;
+  /** Open a tab from the agent's wallet. Resolves once it has landed. The wallet's caps bind it. */
+  open(p: { payee: string; balance: bigint; expiry: bigint }): Promise<{ tabId: { txHash: string; outputIndex: number } }>;
+  /** The settlement script hash and the agent's voucher seed: what a voucher is signed over and with. */
+  settlementHash: string;
+  agentSeed: string;
+  limits: { minBalance: bigint; maxBalance: bigint; minHours: number; maxHours: number; defaultHours: number };
+};
+
 export type McpContext = {
   catalog: Api[];
   quotes: QuoteStore;
@@ -48,6 +68,8 @@ export type McpContext = {
   /** The address refunds go to: the mandate wallet's key-address owner. */
   buyerAddress: string;
   now(): number;
+  /** Prepaid tabs, for APIs the provider also sells through the gateway. Omit to serve orders only. */
+  tabs?: TabsContext;
   config: {
     /** Lovelace per US dollar: the one fixed price source (see pricing.ts). */
     lovelacePerUsd: bigint;

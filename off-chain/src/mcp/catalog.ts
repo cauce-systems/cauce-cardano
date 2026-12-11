@@ -12,6 +12,8 @@ export type Api = {
   resource: string;
   /** The Base address the provider is paid at. A seller that asks for another address is refused. */
   payTo: `0x${string}`;
+  /** If the provider also sells this API per call through the gateway (a prepaid tab), the gateway's route id. */
+  gatewayRoute?: string;
 };
 
 export function parseApi(value: unknown): Api {
@@ -23,8 +25,13 @@ export function parseApi(value: unknown): Api {
   if (!/^https?:\/\//.test(resource)) throw new Error("resource must be an http(s) URL");
   const payTo = cleanText(v.payTo, "payTo", 42);
   if (!/^0x[0-9a-fA-F]{40}$/.test(payTo)) throw new Error("payTo must be a 0x EVM address");
+  const gatewayRoute = v.gatewayRoute === undefined ? undefined : cleanText(v.gatewayRoute, "gatewayRoute", 64);
+  if (gatewayRoute !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(gatewayRoute)) {
+    throw new Error("gatewayRoute may only use lowercase letters, digits and dashes");
+  }
   return {
     id,
+    ...(gatewayRoute ? { gatewayRoute } : {}),
     name: cleanText(v.name, "name", 80),
     description: cleanText(v.description, "description", 500),
     resource,

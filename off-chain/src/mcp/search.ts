@@ -20,7 +20,13 @@ export function registerSearch(server: McpServer, ctx: McpContext) {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ query, limit }) => {
-      const apis = searchApis(ctx.catalog, query, limit ?? 10).map((a) => ({ id: a.id, name: a.name, description: a.description }));
+      const apis = searchApis(ctx.catalog, query, limit ?? 10).map((a) => ({
+        id: a.id,
+        name: a.name,
+        description: a.description,
+        // "order": one call per purchase (quote, buy). "tab": prepay once, then many calls (open_tab, call_api).
+        payment: a.gatewayRoute && ctx.tabs ? ["order", "tab"] : ["order"],
+      }));
       return ok({ apis });
     },
   );

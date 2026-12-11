@@ -426,6 +426,8 @@ CAUCE_DEPLOYMENT=deployment.json GATEWAY_ROUTES=routes.json npx tsx src/gateway/
 
 Call `GET /g/<route id>/<path>` with no voucher to get a `402` and the price. With a tab, send `X-Cauce-Tab: <txHash>#<index>` and `X-Cauce-Voucher: <cumulative lovelace>:<signature>` (`voucherHeaders` in `src/gateway/client.ts` builds them). The gateway keeps the newest voucher and what was served in `gateway.db` (SQLite).
 
+The MCP server can use tabs too: for an API that lists `tab` in its payment modes, `open_tab` prepays a balance from the agent's wallet (its caps apply) and `call_api` makes each call through the gateway, signing the next cumulative voucher. The agent never sets a price: it comes from the gateway's route.
+
 ## Built during the hackathon
 
 The first commit, `94e5669` ("chore: scaffold project with cardano-init"), is

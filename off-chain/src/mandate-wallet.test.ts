@@ -43,6 +43,7 @@ import {
   settlementScript,
 } from "./mandate-wallet.js";
 import { LAUNCH_SETTINGS } from "./settings.js";
+import { openTabFromMandateParts, type SettlementDeployment, TAB_RESERVE, tabDatumToData } from "./settlement.js";
 
 const AGENT = "a6e47a0000000000000000000000000000000000000000000000000a";
 const OWNER = "0f0e000000000000000000000000000000000000000000000000000b";
@@ -398,5 +399,55 @@ describe("settlement binding", () => {
 
   it.runIf(!hasBundledBlueprint())("degrades to null without a blueprint", () => {
     expect(settlementScript({ settingsPolicy: "", relayer: "", poolAddress: "" })).toBeNull();
+  });
+});
+
+describe("open a tab from the wallet", () => {
+  const PAYEE = serializeAddressObj(pubKeyAddress("9a".repeat(28)), 0);
+  const deployment = { settlementAddress: SETTLEMENT_ADDRESS, poolAddress: serializeAddressObj(pubKeyAddress("7b".repeat(28)), 0) } as SettlementDeployment;
+  const base = {
+    walletScript: WALLET_SCRIPT,
+    walletSettingsUtxo: settingsUtxo,
+    scripts,
+    caps,
+    agentKeyHash: AGENT,
+    deployment,
+    owner: OWNER_ADDRESS,
+    agentVkey: "ab".repeat(32),
+    payee: PAYEE,
+    balance: 5_000_000n,
+    from: 125_000,
+    until: 170_000,
+    expiry: 400_000n,
+  };
+
+  it("pays the tab into settlement with a Tab datum whose tab_id is the wallet UTxO it spends", () => {
+    const wallet = walletUtxo(120_000, 9_000_000);
+    const parts = openTabFromMandateParts({ ...base, walletUtxo: wallet }).flat(2) as { kind?: string }[];
+    const outputs = (parts.filter((p) => p.kind === "output") as OutputPart[]).map((p) => p.output);
+    expect(outputs).toHaveLength(2);
+    expect(outputs[0].address).toBe(SETTLEMENT_ADDRESS);
+    expect(outputs[0].amount.coin).toBe((TAB_RESERVE + 5_000_000n).toString());
+    const datum = tabDatumToData({ owner: OWNER_ADDRESS, agentVkey: base.agentVkey, payee: PAYEE, tabId: wallet.input, claimed: 0n, fees: 0n, expiry: 400_000n });
+    const inline = output({ address: SETTLEMENT_ADDRESS, value: { lovelace: 2_000_000n }, datum: { type: "inline", data: datum } }).output.plutus_data;
+    expect(outputs[0].plutus_data).toEqual(inline);
+    expect(outputs[1].address).toBe(WALLET_ADDRESS); // the wallet continues, minus the tab's money
+    expect(outputs[1].amount.coin).toBe((100_000_000n - TAB_RESERVE - 5_000_000n).toString());
+  });
+
+  it("is bound by the wallet's caps: a tab can't hold more than one purchase, or the rest of the period", () => {
+    // per-purchase cap 10 ADA: 3 reserve + 7 balance fits, 3 + 7.000001 doesn't
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: walletUtxo(0, 0), balance: 7_000_000n })).not.toThrow();
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: walletUtxo(0, 0), balance: 7_000_001n })).toThrow(/per-purchase cap/);
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: walletUtxo(180_000, 9_000_000), balance: 7_000_000n, from: 125_000 })).toThrow(/period cap/);
+  });
+
+  it("refuses an owner that isn't a key address, a payee that is another script, a bad key and an expiry inside the window", () => {
+    const wallet = walletUtxo(0, 0);
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: wallet, owner: WALLET_ADDRESS })).toThrow(/owner must be a key address/);
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: wallet, payee: SETTLEMENT_ADDRESS })).toThrow(/payee must be a key address/);
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: wallet, agentVkey: "ab" })).toThrow(/32 bytes/);
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: wallet, expiry: 170_000n })).toThrow(/expiry must be after/);
+    expect(() => openTabFromMandateParts({ ...base, walletUtxo: wallet, balance: 0n })).toThrow(/positive balance/);
   });
 });
