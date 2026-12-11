@@ -1,4 +1,5 @@
 import { type Data, deserializeAddress, mConStr0, mConStr1, serializeData } from "@meshsdk/core";
+import { Address as CstAddress } from "@meshsdk/core-cst";
 
 // The message an agent signs to pay a prepaid tab. Spec: spec/settlement.md
 // › Voucher. The validator checks
@@ -32,9 +33,16 @@ export type Voucher = {
  * `Constr 0 [payment_credential, Option<StakeCredential>]`, with
  * `VerificationKey(h) = Constr 0 [h]`, `Script(h) = Constr 1 [h]`,
  * `Some(Inline(c)) = Constr 0 [Constr 0 [c]]` and `None = Constr 1 []`.
- * Pointer addresses aren't supported.
+ * Pointer addresses throw.
  */
 export function addressToData(bech32: string): Data {
+  // Header types 0–3 are base addresses, 6–7 enterprise. 4–5 are pointer
+  // addresses, which deserializeAddress would silently read as enterprise.
+  const type = CstAddress.fromBech32(bech32).getType();
+  if (type === 4 || type === 5) throw new Error(`Pointer addresses aren't supported: ${bech32}`);
+  if (![0, 1, 2, 3, 6, 7].includes(type)) {
+    throw new Error(`Not a base or enterprise address: ${bech32}`);
+  }
   const a = deserializeAddress(bech32);
   const payment = a.pubKeyHash
     ? mConStr0([a.pubKeyHash])

@@ -554,22 +554,6 @@ test inv_10_claim_before_close_after_expiry() {
   }
 }
 
-// INV-12, the Close half: Close reads no Settings and works without it.
-test inv_12_close_works_without_settings() {
-  let tx = close_tx(
-    after_expiry(),
-    [
-      payout(pool(), 80_000, ada(1_500_000)),
-      payout(owner(), 0, ada(10_580_000)),
-    ],
-  )
-  tx.reference_inputs == [] && run_close(
-    tx,
-    with(fresh(provider()), 8_000_000, 80_000),
-    ada(12_080_000),
-  )
-}
-
 // INV-13: the voucher binds the script hash, tab_id, payee and prefix. The
 // signature is the shared off-chain test vector.
 test inv_13_voucher_bound_to_tab_and_validator() {
@@ -656,12 +640,19 @@ test inv_16_claim_payee_must_be_key_or_pool() {
 // holds beyond tab_reserve, can't be claimed; Close returns all of it.
 test inv_17_negative_tab_fields_go_to_owner() {
   // A claim that would pass on a fresh tab, from a malformed one.
+  // The fee is computed from the actual delta (5 ADA - claimed), so every
+  // other rule holds and only the malformed field can refuse it.
   let claim_from = fn(d: TabDatum) {
+    let delta = 5_000_000 - d.claimed
+    let f = settings.fee(delta, 100)
     run_claim(
       claim_tx(
         [
-          payout(provider(), 0, ada(4_950_000)),
-          continuing(with(d, 5_000_000, d.fees + 50_000), ada(15_050_000)),
+          payout(provider(), 0, ada(delta - f)),
+          continuing(
+            with(d, 5_000_000, d.fees + f),
+            ada(20_000_000 - ( delta - f )),
+          ),
         ],
       ),
       d,

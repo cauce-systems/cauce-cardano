@@ -1,5 +1,11 @@
 import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
-import { pubKeyAddress, scriptAddress, serializeAddressObj, serializeData } from "@meshsdk/core";
+import {
+  mConStr0,
+  pubKeyAddress,
+  scriptAddress,
+  serializeAddressObj,
+  serializeData,
+} from "@meshsdk/core";
 import { describe, expect, it } from "vitest";
 
 import { addressToData, VOUCHER_PREFIX_HEX, voucherMessage } from "./voucher.js";
@@ -99,19 +105,28 @@ describe("voucher message", () => {
 const POOL = serializeAddressObj(scriptAddress("cc".repeat(28)), 0);
 const SCRIPT_PAYEE = serializeAddressObj(scriptAddress("dd".repeat(28)), 0);
 const OTHER_SEED = "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100";
-const ON_CHAIN_SIGNATURES: [string, string, bigint, string, string][] = [
+// Testnet pointer address: key aa…aa, pointer (1, 2, 3).
+const POINTER_ADDRESS = "addr_test1gz42424242424242424242424242424242424242424242spqgpscelmx0";
+
+const ON_CHAIN_SIGNATURES: [string, string, bigint, string, string, string?][] = [
   ["sig_provider_8", VECTOR.payee, 8_000_000n, VECTOR.seed, "124eb2b79a2b30ae3cb643b7af851bc69a704753cc19e7e6f475a81a3b5bc8e2121758c85364810e4b44efef757da9ae8cefe46ff2f8961fddb46475b0eda509"],
   ["sig_pool_5", POOL, 5_000_000n, VECTOR.seed, "0c9e54f258f306c85638386e1008e98ee892fc90b9e024973f5e1b63aa092e8aab99a9778b1779521545c364f4c31fd13d081057fb59038fc672e1e30e74250d"],
   ["sig_other_key_5", VECTOR.payee, 5_000_000n, OTHER_SEED, "ddc82d5909301dfc3f483f52dc25866514fe339660cf7de7210915c9578bfc1de2f384fa1ee4684f916aafe4fe07179b1d8d629f14dc37647a4dc325fb2f1506"],
   ["sig_script_payee_5", SCRIPT_PAYEE, 5_000_000n, VECTOR.seed, "5d40297343ffb79abbbc60ec3c785f6d76f32e1c809ade383a5897f1e9bcfef4c462d831bc6076f7f9ef1c25b7c9d3e2b21c77e4aecf70ed3152ad9036dbcc0b"],
   ["sig_provider_17", VECTOR.payee, 17_000_000n, VECTOR.seed, "5441fa26a39d003a67d256b15c28f2dd32fe52f2e266cc5fee749c9ee0ef11d6b1c53f37303beaf9b3f142e116f9bf157810a23ecde843a9ea7b73490ff32303"],
   ["sig_provider_18", VECTOR.payee, 18_000_000n, VECTOR.seed, "f0e025cbdb578319a6cbdd5554817ea93bca76f25f360922acf4caf5cfcfe1df95bee2bc7136fb06ba4160e585614b28ab922a6391b0d034ebf0f98d1123c400"],
+  ["sig_provider_5_other_script", VECTOR.payee, 5_000_000n, VECTOR.seed, "dbae39ebbce5bd99c303236814dd2c5010febed2d569672a1408ce201ebdbeeb5ebbe61ebecd5097caa7a43e5cb2715831e1faac7abd8a9bd32146113e641400", "5e771e01000000000000000000000000000000000000000000000000"],
   ["sig_provider_1", VECTOR.payee, 1_000_000n, VECTOR.seed, "fa621e5ced6425a9e7d6c2389570254b9182054036dc2532d65b3c36298b3b9d604da61ed3b79705170ad280efe5a6f39a9f47e376b44f0e665e5d65a460dd0f"],
 ];
 
 describe("signatures hard-coded in tab_test.ak", () => {
-  it.each(ON_CHAIN_SIGNATURES)("%s", (_name, payee, amount, seed, signature) => {
-    const message = voucherMessage({ ...vector, payee, amount });
+  it.each(ON_CHAIN_SIGNATURES)("%s", (_name, payee, amount, seed, signature, scriptHash) => {
+    const message = voucherMessage({
+      ...vector,
+      scriptHash: scriptHash ?? vector.scriptHash,
+      payee,
+      amount,
+    });
     expect(sign(null, Buffer.from(message, "hex"), agentKey(seed)).toString("hex")).toBe(
       signature,
     );
@@ -119,6 +134,23 @@ describe("signatures hard-coded in tab_test.ak", () => {
 });
 
 describe("addressToData", () => {
+  it("encodes a stake script credential as Some(Inline(Script))", () => {
+    const a = serializeAddressObj(scriptAddress("cc".repeat(28), "ee".repeat(28), true), 0);
+    expect(serializeData(addressToData(a))).toBe(
+      `d8799fd87a9f581c${"cc".repeat(28)}ffd8799fd8799fd87a9f581c${"ee".repeat(28)}ffffffff`,
+    );
+  });
+
+  it("encodes an empty constructor as a definite empty list (d87980)", () => {
+    // Aiken's serialiseData: empty field lists are definite, non-empty ones
+    // indefinite (spec › Voucher).
+    expect(serializeData(mConStr0([]))).toBe("d87980");
+  });
+
+  it("refuses a pointer address", () => {
+    expect(() => addressToData(POINTER_ADDRESS)).toThrow(/pointer/i);
+  });
+
   it("encodes an enterprise key address with no stake credential", () => {
     const a = serializeAddressObj(pubKeyAddress("aa".repeat(28)), 0);
     expect(serializeData(addressToData(a))).toBe(
