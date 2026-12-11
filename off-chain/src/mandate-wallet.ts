@@ -63,7 +63,8 @@ export const LOCK_SLACK_MS = 10_000;
 
 /**
  * How long a lock stays valid at most, in ms (it is cut at the period's end).
- * Under the devnet's 300 s horizon, like `SPEND_TTL_MS` in settlement.ts (#65).
+ * At least 60 s inside the devnet's 300 s horizon, like `SPEND_TTL_MS` in
+ * settlement.ts (#65).
  */
 export const LOCK_TTL_MS = 4 * 60 * 1000;
 

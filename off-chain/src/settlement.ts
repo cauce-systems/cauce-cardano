@@ -42,7 +42,8 @@ export const FEE_ENVELOPE = 1_500_000n;
  * 4 minutes keeps the upper bound inside Yaci's devnet horizon: with k = 100,
  * f = 1 and 1 s slots it knows slot times only 3k/f = 300 s past its tip, and
  * its built-in node (yano) rejects a later bound with PastHorizon (#65).
- * Preprod's horizon is 36 h, and 4 minutes is still ample to land a
+ * The horizon counts from the tip, which lags the clock, so keep at least
+ * 60 s of margin: don't raise this above 240 s. Preprod's horizon is 36 h, and 4 minutes is still ample to land a
  * transaction.
  */
 export const SPEND_TTL_MS = 4 * 60 * 1000;
