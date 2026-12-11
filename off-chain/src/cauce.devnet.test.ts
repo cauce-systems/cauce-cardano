@@ -34,7 +34,7 @@ import { pointsUnit } from "./points.js";
 import { type CauceDeployment, MIN_TREASURY_PAYOUT, SHARE_TOKEN_NAME_HEX } from "./pool.js";
 import { deploySettings, waitForSettings } from "./settings-deploy.js";
 import { LAUNCH_SETTINGS } from "./settings.js";
-import { FEE_ENVELOPE, payoutTag, TAB_RESERVE } from "./settlement.js";
+import { SPEND_SLACK_MS, FEE_ENVELOPE, payoutTag, TAB_RESERVE } from "./settlement.js";
 import { agentVkeyOf, signVoucher } from "./voucher-sign.js";
 
 // Every settlement and pool builder (#20) against a running devnet, in the
@@ -375,7 +375,9 @@ describe.runIf(onDevnet).sequential("settlement and pool builders on the devnet"
     // The provider got 99% of each 6 ADA step, less the fees it paid.
     expect(await balanceOf(provider, providerAddress)).toBe(before + 2n * (6n * ADA - feeOf(6n * ADA, 100n)) - feesPaid);
 
-    await sleep(Math.max(0, Number(expiry) - Date.now() + 12_000));
+    // Close needs the validity start to be past the expiry by the slack (10 s), and a little more: the
+    // wait below was 12 s, which left 2 s, and on a slower machine the close ran 1 s too early.
+    await sleep(Math.max(0, Number(expiry) - Date.now() + SPEND_SLACK_MS + 15_000));
     const ownerBefore = await balanceOf(provider, ownerAddress);
     const closed = await closeTab({ chain, deployment, payer: relayer, tab: tabRef });
     report("close tab", closed);
