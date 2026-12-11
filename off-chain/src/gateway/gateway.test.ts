@@ -213,6 +213,61 @@ describe("gateway: answering and serving", () => {
   });
 });
 
+describe("gateway: the ledger a dashboard reads (#46)", () => {
+  const ledger = async (gw: Gateway, q = "") => {
+    const r = await get(gw, `/ledger${q}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("access-control-allow-origin")).toBe("*");
+    return (await r.json()) as Record<string, any>;
+  };
+
+  it("lists each route's paid calls, newest first, with the voucher held at each call", async () => {
+    const t = setup();
+    await get(t.gw, "/g/weather/forecast?city=bue", headers(1n * ADA));
+    t.setNow(NOW + 60_000);
+    await get(t.gw, "/g/weather/alerts", headers(2n * ADA));
+    const body = await ledger(t.gw);
+    expect(body.asOf).toBe(NOW + 60_000);
+    const [route] = body.routes;
+    expect(route).toMatchObject({ id: "weather", priceLovelace: "1000000", payee, paidCalls: 2 });
+    expect(route.recentCalls.map((c: any) => [c.resource, c.voucherLovelace, c.at, c.tabId])).toEqual([
+      ["/alerts", "2000000", NOW + 60_000, TAB],
+      ["/forecast", "1000000", NOW, TAB],
+    ]);
+    expect(route.callsPerHour).toEqual([{ hour: Math.floor(NOW / HOUR) * HOUR, calls: 2 }]);
+    expect(body.tabs).toEqual([{ tabId: TAB, route: "weather", voucherLovelace: "2000000", servedLovelace: "2000000", updatedAt: NOW + 60_000 }]);
+  });
+
+  it("leaves out failed calls, signatures, query strings and upstream URLs", async () => {
+    const t = setup({ forward: async () => new Response("nope", { status: 404 }) });
+    await get(t.gw, "/g/weather/forecast?city=secret", headers(1n * ADA));
+    const text = JSON.stringify(await ledger(t.gw));
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("api.test");
+    expect(text).not.toContain(voucher(1n * ADA));
+    expect(JSON.parse(text).routes[0].paidCalls).toBe(0);
+  });
+
+  it("caps the recent calls it returns", async () => {
+    const t = setup();
+    for (let i = 1; i <= 4; i++) await get(t.gw, "/g/weather/a", headers(BigInt(i) * ADA));
+    expect((await ledger(t.gw, "?recent=3")).routes[0].recentCalls).toHaveLength(3);
+    expect((await ledger(t.gw, "?recent=1000")).routes[0].recentCalls).toHaveLength(4);
+    expect((await ledger(t.gw)).routes[0].paidCalls).toBe(4);
+  });
+
+  it("names the chain it claims on, so a reader can check it there", async () => {
+    const chainInfo = { networkId: 0 as const, settlementAddress: "addr_test1x", settlementHash: SETTLEMENT, settingsAddress: "addr_test1y", settingsPolicy: "bb".repeat(28) };
+    expect((await ledger(setup({ chainInfo }).gw)).chain).toEqual(chainInfo);
+    expect((await ledger(setup().gw)).chain).toBeNull();
+  });
+
+  it("only reads", async () => {
+    const t = setup();
+    expect((await t.gw.handle(new Request("http://gw.test/ledger", { method: "POST" }))).status).toBe(405);
+  });
+});
+
 describe("gateway: claiming in batches", () => {
   it("waits below the threshold and claims once the unclaimed amount reaches 5 ADA", async () => {
     const t = setup({}, { routes: [{ id: "weather", upstream: "http://api.test/v1", priceLovelace: ADA, payee }] });

@@ -7,6 +7,7 @@ import { Hono } from "hono";
 import { type Chain, claimTab, fetchSettlement } from "../cauce-deploy.js";
 import type { CauceDeployment } from "../pool.js";
 import { fetchSettings } from "../settings-deploy.js";
+import { settingsAddress } from "../settings.js";
 import { Gateway, type GatewayConfig, type TabView } from "./gateway.js";
 import type { TabStore } from "./store.js";
 
@@ -58,6 +59,13 @@ export function wireGateway(o: WireGatewayOptions): Gateway {
         return { txHash: done.txHash };
       },
       store: o.store,
+      chainInfo: {
+        networkId: o.deployment.networkId,
+        settlementAddress: o.deployment.settlementAddress,
+        settlementHash: o.deployment.settlementHash,
+        settingsAddress: settingsAddress(o.deployment.settingsPolicy, o.deployment.networkId),
+        settingsPolicy: o.deployment.settingsPolicy,
+      },
       ...(o.log ? { log: o.log } : {}),
     },
     { routes: o.routes, ...BATCHING, ...o.config },

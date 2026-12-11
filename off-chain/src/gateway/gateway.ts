@@ -43,8 +43,23 @@ export type GatewayDeps = {
   /** Claim up to a cumulative voucher on Cardano. */
   claim(view: TabView, amount: bigint, signature: string): Promise<{ txHash: string }>;
   store: TabStore;
+  /** Where this gateway's tabs and Settings live, for `/ledger` readers to check its numbers on the chain. */
+  chainInfo?: LedgerChainInfo;
   log?: (line: string) => void;
 };
+
+export type LedgerChainInfo = {
+  networkId: 0 | 1;
+  settlementAddress: string;
+  settlementHash: string;
+  settingsAddress: string;
+  settingsPolicy: string;
+};
+
+/** Calls per route in `/ledger`, by default and at most. */
+export const LEDGER_RECENT = { default: 20, max: 100 } as const;
+/** `/ledger` counts calls per hour over this window: enough for a 7-day chart in any time zone. */
+export const LEDGER_HOURS_WINDOW_MS = 8 * 24 * 3_600_000;
 
 export type GatewayConfig = {
   routes: Route[];
@@ -87,6 +102,10 @@ export class Gateway {
   async handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/health") return json(200, { ok: true });
+    if (url.pathname === "/ledger") {
+      if (req.method !== "GET") return json(405, { error: "GET only" });
+      return this.ledger(url);
+    }
     if (url.pathname === "/routes") {
       return json(200, { routes: this.config.routes.map((r) => ({ id: r.id, priceLovelace: r.priceLovelace, payee: r.payee })) });
     }
@@ -109,7 +128,7 @@ export class Gateway {
 
     // One call at a time per tab: two calls must not both spend the same room in one voucher.
     const previous = this.locks.get(tabHeader) ?? Promise.resolve();
-    const run = previous.then(() => this.serve(route, target, req, tabHeader, amount, signature));
+    const run = previous.then(() => this.serve(route, target, req, tabHeader, amount, signature, m[2] || "/"));
     this.locks.set(tabHeader, run.catch(() => undefined));
     return run;
   }
@@ -147,7 +166,7 @@ export class Gateway {
     return target;
   }
 
-  private async serve(route: Route, target: URL, req: Request, tabId: string, amount: bigint, signature: string): Promise<Response> {
+  private async serve(route: Route, target: URL, req: Request, tabId: string, amount: bigint, signature: string, resource: string): Promise<Response> {
     const { deps, config } = this;
     const view = await deps.lookupTab(tabId);
     if (!view) return this.paymentRequired(route, "That tab was not found on the chain (yet): open one, or wait for it to land");
@@ -188,12 +207,56 @@ export class Gateway {
     }
     const ok = upstream.status >= 200 && upstream.status < 300;
     if (!ok) deps.store.addServed(tabId, -route.priceLovelace, deps.now());
+    else deps.store.addCall({ tabId, route: route.id, resource, priceLovelace: route.priceLovelace, voucherAmount: record.voucherAmount, at: now });
     const served = deps.store.get(tabId)!.served;
     const headers = new Headers(upstream.headers);
     for (const name of DROP_RESPONSE) headers.delete(name);
     headers.set("x-cauce-served", served.toString());
     headers.set("x-cauce-min-next-voucher", (served + route.priceLovelace).toString());
     return new Response(upstream.body, { status: upstream.status, headers });
+  }
+
+  /**
+   * What the gateway knows that the chain doesn't, for the dashboard (#46):
+   * per route, its paid calls (count, the newest, per hour for 8 days), and
+   * per tab, the newest voucher and what was served against it. Read-only and
+   * public (CORS open): no voucher signatures, no upstream URLs, no query
+   * strings. A reader checks these numbers against the tabs on the chain.
+   */
+  private ledger(url: URL): Response {
+    const { deps, config } = this;
+    const asked = Number(url.searchParams.get("recent") ?? LEDGER_RECENT.default);
+    const limit = Number.isInteger(asked) && asked >= 0 ? Math.min(asked, LEDGER_RECENT.max) : LEDGER_RECENT.default;
+    const now = deps.now();
+    const since = now - LEDGER_HOURS_WINDOW_MS;
+    const tabRoutes = deps.store.tabRoutes();
+    const body = {
+      asOf: now,
+      chain: deps.chainInfo ?? null,
+      routes: config.routes.map((r) => ({
+        id: r.id,
+        priceLovelace: r.priceLovelace,
+        payee: r.payee,
+        paidCalls: deps.store.callCount(r.id),
+        recentCalls: deps.store.recentCalls(r.id, limit).map((c) => ({
+          id: c.id,
+          tabId: c.tabId,
+          resource: c.resource,
+          priceLovelace: c.priceLovelace,
+          voucherLovelace: c.voucherAmount,
+          at: c.at,
+        })),
+        callsPerHour: deps.store.callsPerHour(r.id, since),
+      })),
+      tabs: deps.store.all().map((t) => ({
+        tabId: t.tabId,
+        route: tabRoutes.get(t.tabId) ?? null,
+        voucherLovelace: t.voucherAmount,
+        servedLovelace: t.served,
+        updatedAt: t.updatedAt,
+      })),
+    };
+    return json(200, body, { "access-control-allow-origin": "*", "cache-control": "no-store" });
   }
 
   /** The request as the provider sees it: no tab or voucher, no connection headers. */
