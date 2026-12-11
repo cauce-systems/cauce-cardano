@@ -1,0 +1,32 @@
+{
+  "network": "preprod",
+  "txs": {
+    "settings": "0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b",
+    "launch": "d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7",
+    "lock": "de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04",
+    "refund": "0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7",
+    "deposit": "02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4"
+  },
+  "settingsAdmin": "73befe00a5a5cd4c31d7ff3ac213f1007f1c477c778a700aab4006b4",
+  "networkId": 0,
+  "settingsPolicy": "37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d",
+  "settingsAddress": "addr_test1wqmmkpal0sqrfhm53tl4t38q455c742l2trarswkm94xa8gcru7sk",
+  "shareSeed": {
+    "txHash": "0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b",
+    "outputIndex": 1
+  },
+  "relayer": "73befe00a5a5cd4c31d7ff3ac213f1007f1c477c778a700aab4006b4",
+  "treasury": "addr_test1qpemalsq5kju6np36lln4ssn7yq878z803mc5uq24dqqddq43ksvrdscvzhaka5gmy2thusadtsykgq82m5z23lcdctqxz6cte",
+  "scripts": {
+    "settlementHash": "ce09167f1d4d13c4fb39d4b179fc796f4328187d110588809c9ca5e8",
+    "settlementAddress": "addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u",
+    "poolHash": "77d362fe0ad1fda5c4a6cb773161fc8e94ee943b689de1d4d41736e4",
+    "poolAddress": "addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq",
+    "sharePolicy": "41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a"
+  },
+  "proofOrder": {
+    "outputIndex": 0,
+    "txHash": "de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04",
+    "deadline": "1797009423201"
+  }
+}

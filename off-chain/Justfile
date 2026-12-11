@@ -40,6 +40,19 @@ deploy-settings: _install
 check-settings policy: _install
     @npm run --silent check-settings -- {{policy}}
 
+# Launch a whole Cauce instance (Settings, share, pool, settlement) on the
+# chain the ../.env seam names, and run one real transaction through each
+# validator (#16). The relayer key hash is fixed into the scripts. Progress
+# goes to deployments/<network>.json, so a second run resumes. Needs
+# MNEMONIC (the deployer) in .env.local. Not part of build or test.
+deploy-cauce relayer treasury="": _install
+    @npm run --silent deploy-cauce -- {{relayer}} {{treasury}}
+
+# Check deployments/<network>.json against the blueprint and print the
+# README's "Deployed scripts" table.
+check-cauce: _install
+    @npm run --silent check-cauce
+
 # The test bench (#60): a local page on http://127.0.0.1:5180 that runs every
 # transaction by hand, on the devnet ../.env names or on preprod with the
 # MNEMONIC and DEMETER_API_KEY in .env.local. Never starts a devnet. See
