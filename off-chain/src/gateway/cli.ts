@@ -16,7 +16,7 @@ import { serve } from "@hono/node-server";
 
 import { createWalletFromEnv, loadEnv } from "../node.js";
 import { cauceDeployment } from "../pool.js";
-import { publishGatewayUrl } from "./publish-env.js";
+import { publishGatewayUrlWhileRunning } from "./publish-env.js";
 import { SqliteTabStore } from "./store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "./wire.js";
 
@@ -53,10 +53,7 @@ const gateway = wireGateway({
 const port = Number(process.env.PORT ?? 4040);
 serve({ fetch: createGatewayApp(gateway).fetch, port }, () => log(`[gateway] listening on :${port}, ${routes.length} route(s)`));
 // For the dashboard (golden rule 3). Set PUBLIC_URL when it reaches the gateway at another address.
-publishGatewayUrl(process.env.PUBLIC_URL ?? `http://localhost:${port}`);
 const stop = new AbortController();
-const shutdown = () => (publishGatewayUrl(""), stop.abort());
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+publishGatewayUrlWhileRunning(process.env.PUBLIC_URL ?? `http://localhost:${port}`, () => stop.abort());
 await runClaimLoop(gateway, Number(process.env.CLAIM_SECONDS ?? 60) * 1000, stop.signal, log);
 process.exit(0);

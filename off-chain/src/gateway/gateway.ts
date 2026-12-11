@@ -74,6 +74,17 @@ export type GatewayConfig = {
 
 export type ClaimOutcome = { tabId: string; outcome: string; amount?: bigint };
 
+/**
+ * What `/ledger` shows of a call's path: its first segment only, "/…" for the
+ * rest. A path can carry the caller's data (an email, a token), and /ledger is
+ * public.
+ */
+export function publicResource(suffix: string): string {
+  const [first, ...rest] = suffix.split("/").filter(Boolean);
+  if (!first) return "/";
+  return `/${first}${rest.length ? "/…" : ""}`;
+}
+
 const TAB_RE = /^[0-9a-f]{64}#\d+$/;
 const VOUCHER_RE = /^(\d{1,30}):([0-9a-f]{128})$/;
 /** Never forwarded to the provider: ours, or tied to the connection. */
@@ -128,7 +139,7 @@ export class Gateway {
 
     // One call at a time per tab: two calls must not both spend the same room in one voucher.
     const previous = this.locks.get(tabHeader) ?? Promise.resolve();
-    const run = previous.then(() => this.serve(route, target, req, tabHeader, amount, signature, m[2] || "/"));
+    const run = previous.then(() => this.serve(route, target, req, tabHeader, amount, signature, publicResource(m[2] ?? "")));
     this.locks.set(tabHeader, run.catch(() => undefined));
     return run;
   }

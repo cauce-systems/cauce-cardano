@@ -22,7 +22,7 @@ import { type ChainEnv, createProvider, resolveNetwork } from "../node.js";
 import { deploySettings, waitForSettings } from "../settings-deploy.js";
 import { agentVkeyOf } from "../voucher-sign.js";
 import { voucherHeaders } from "./client.js";
-import { publishGatewayUrl } from "./publish-env.js";
+import { publishGatewayUrlWhileRunning } from "./publish-env.js";
 import { SqliteTabStore } from "./store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "./wire.js";
 
@@ -135,16 +135,9 @@ const port = Number(process.env.GATEWAY_PORT ?? 4040);
 const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
 await new Promise((r) => server.once("listening", r));
 const url = `http://127.0.0.1:${port}`;
-publishGatewayUrl(url);
-say(`Gateway on ${url} (GATEWAY_URL in ../.env). Ctrl-C to stop.`);
-
 const stop = new AbortController();
-const shutdown = () => {
-  publishGatewayUrl("");
-  stop.abort();
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+publishGatewayUrlWhileRunning(url, () => stop.abort());
+say(`Gateway on ${url} (GATEWAY_URL in ../.env). Ctrl-C to stop.`);
 await runClaimLoop(gateway, 15_000, stop.signal, say);
 server.close();
 upstream.close();

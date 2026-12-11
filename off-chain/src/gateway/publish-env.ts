@@ -3,7 +3,7 @@
 // (the dashboard) treat a blank GATEWAY_URL as "no gateway running".
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const GATEWAY_URL_KEY = "GATEWAY_URL";
 
@@ -20,8 +20,37 @@ export function setEnvKey(text: string, key: string, value: string): string {
   return `${out.join("\n")}\n`;
 }
 
-/** Write GATEWAY_URL into `envPath` (default: the root .env, from off-chain/). */
-export function publishGatewayUrl(url: string, envPath = resolve(process.cwd(), "..", ".env")): void {
+/** The root .env: three levels up from off-chain/src/gateway/, wherever the process runs from. */
+export const ROOT_ENV = fileURLToPath(new URL("../../../.env", import.meta.url));
+
+/** Write GATEWAY_URL into `envPath` (default: the root .env). */
+export function publishGatewayUrl(url: string, envPath = ROOT_ENV): void {
   const text = existsSync(envPath) ? readFileSync(envPath, "utf8") : "";
   writeFileSync(envPath, setEnvKey(text, GATEWAY_URL_KEY, url));
+}
+
+/**
+ * Publish `url` now, and blank it however the process ends: Ctrl-C, a kill,
+ * a crash or a normal exit. A stale URL would point the dashboard at a dead
+ * gateway. `onStop` runs on a signal, to stop the process's loops.
+ */
+export function publishGatewayUrlWhileRunning(url: string, onStop: () => void, envPath = ROOT_ENV): void {
+  publishGatewayUrl(url, envPath);
+  let blanked = false;
+  const blank = () => {
+    if (blanked) return;
+    blanked = true;
+    try {
+      publishGatewayUrl("", envPath);
+    } catch {
+      /* nothing more to do while exiting */
+    }
+  };
+  process.on("exit", blank);
+  process.on("uncaughtException", (error) => {
+    blank();
+    console.error(error);
+    process.exit(1);
+  });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => (blank(), onStop()));
 }

@@ -28,7 +28,7 @@ export type CallRecord = {
   id: number;
   tabId: string;
   route: string;
-  /** The path called under the route, without the query (it may carry the caller's data). */
+  /** The path called, as `publicResource` shows it: its first segment, no query (the rest may carry the caller's data). */
   resource: string;
   priceLovelace: bigint;
   /** The newest voucher the tab had when the call was served (cumulative). */

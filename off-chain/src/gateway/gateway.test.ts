@@ -238,6 +238,15 @@ describe("gateway: the ledger a dashboard reads (#46)", () => {
     expect(body.tabs).toEqual([{ tabId: TAB, route: "weather", voucherLovelace: "2000000", servedLovelace: "2000000", updatedAt: NOW + 60_000 }]);
   });
 
+  it("shows only the first segment of a path: the rest can carry the caller's data", async () => {
+    const t = setup();
+    await get(t.gw, "/g/weather/users/alice@example.com/forecast", headers(1n * ADA));
+    await get(t.gw, "/g/weather", headers(2n * ADA));
+    const text = JSON.stringify(await ledger(t.gw));
+    expect(text).not.toContain("alice");
+    expect(JSON.parse(text).routes[0].recentCalls.map((c: any) => c.resource)).toEqual(["/", "/users/…"]);
+  });
+
   it("leaves out failed calls, signatures, query strings and upstream URLs", async () => {
     const t = setup({ forward: async () => new Response("nope", { status: 404 }) });
     await get(t.gw, "/g/weather/forecast?city=secret", headers(1n * ADA));
