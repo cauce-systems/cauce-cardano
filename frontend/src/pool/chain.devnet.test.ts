@@ -8,11 +8,13 @@
 //   just -f frontend/Justfile test
 //
 // The setup launches its own Settings and pool on the devnet (the off-chain
-// library's Node helpers, as off-chain's own devnet test does) and gives every
-// test a fresh wallet funded from the faucet.
+// library's Node helpers, as off-chain's own devnet test does), gives every
+// test a fresh wallet funded from the faucet, and can make the pool busy.
+// "Too small to mint a share" passes vacuously here: a fresh pool's share is
+// worth exactly 1 lovelace, so every deposit mints (chain.test.ts covers it).
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
-import { deserializeAddress, MeshWallet, type NetworkInput, pubKeyAddress, serializeAddressObj } from "@meshsdk/core";
+import { deserializeAddress, MeshWallet, pubKeyAddress, serializeAddressObj } from "@meshsdk/core";
 import { toTxUnspentOutput } from "@meshsdk/core-cst";
 import { hasBundledBlueprint } from "cauce-cardano-off-chain";
 import {
@@ -60,7 +62,7 @@ function cip30(wallet: MeshWallet, provider: NodeProvider): Cip30Api {
 }
 
 describe.runIf(onDevnet)("chain pool on the devnet", () => {
-  let launched: Promise<{ adapter: PoolAdapter; provider: NodeProvider; network: NetworkInput }> | undefined;
+  let launched: Promise<{ adapter: PoolAdapter; provider: NodeProvider; makeBusy: () => Promise<void> }> | undefined;
 
   async function funded(provider: NodeProvider, ada: string): Promise<MeshWallet> {
     const w = new MeshWallet({
@@ -100,15 +102,38 @@ describe.runIf(onDevnet)("chain pool on the devnet", () => {
       treasury: serializeAddressObj(pubKeyAddress("ab".repeat(28)), 0),
       d0: 100n * ADA,
     });
-    const adapter = createChainPool({ deployment, provider, network, pollMs: 1_000 });
-    return { adapter, provider, network };
+    // Contention, for real: once armed, the adapter's next read of the pool
+    // returns as usual, then a second wallet's deposit spends that pool UTxO
+    // and confirms before the adapter goes on to build and submit.
+    const rival = createChainPool({ deployment, provider, network, pollMs: 1_000 });
+    let armed: Cip30Api | undefined;
+    const racing = new Proxy(provider, {
+      get(target, key, receiver) {
+        if (key !== "fetchAddressUTxOs") return Reflect.get(target, key, receiver);
+        return async (address: string) => {
+          const utxos = await target.fetchAddressUTxOs(address);
+          if (address === deployment.poolAddress && armed) {
+            const wallet = armed;
+            armed = undefined;
+            const { txHash } = await rival.deposit(5n * ADA, wallet);
+            await rival.awaitConfirmation(txHash);
+          }
+          return utxos;
+        };
+      },
+    });
+    const adapter = createChainPool({ deployment, provider: racing, network, pollMs: 1_000 });
+    const makeBusy = async () => {
+      armed = cip30(await funded(provider, "50"), provider);
+    };
+    return { adapter, provider, makeBusy };
   }
 
   poolAdapterContract("chain (devnet)", async () => {
     launched ??= launch();
-    const { adapter, provider } = await launched;
+    const { adapter, provider, makeBusy } = await launched;
     // The contract wants at least 1,000 ADA and no shares: a fresh wallet each time.
     const wallet = cip30(await funded(provider, "1100"), provider);
-    return { adapter, wallet };
+    return { adapter, wallet, makeBusy };
   });
 });
