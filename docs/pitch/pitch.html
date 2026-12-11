@@ -150,7 +150,7 @@
 <section class="slide title">
   <div class="wordmark"><svg width="56" height="56"><use href="#mark"/></svg>cauce</div>
   <h1>The DeFi hub for AI agents on Cardano.</h1>
-  <p class="lead">Cardano agents buy from x402 APIs on other chains and settle in ADA, with escrowed orders, prepaid tabs, a liquidity pool and capped spending. Base first, then more of the x402 ecosystem. Cauce earns 1% on what flows through it.</p>
+  <p class="lead">Built so Cardano agents can buy from x402 APIs on Base, and later other chains, and settle in ADA: escrowed orders, prepaid tabs, a liquidity pool and capped spending. Cauce earns 1% on what flows through it.</p>
   <div class="footer"><span>Cardano DevX Hackathon · December 2026</span><span>github.com/cauce-systems/cauce-cardano</span></div>
 </section>
 
@@ -161,7 +161,7 @@
   <div class="grid g3" style="margin-top:8px">
     <div class="card">
       <h3>x402 is reaching Cardano</h3>
-      <p class="body">x402 lets an API charge per call: it answers a request with a price. The Cardano Foundation's <b>x402 facilitator</b> brings those payments to Cardano.</p>
+      <p class="body">x402 lets an API charge per call: it answers a request with a price. The Cardano Foundation's <b>x402 facilitator</b> aims to bring those payments to Cardano.</p>
     </div>
     <div class="card">
       <h3>The APIs are elsewhere</h3>
@@ -172,30 +172,30 @@
       <p class="body">Paying for APIs needs escrow with refunds, micro-payments, liquidity on the other chain and a spending cap. Cardano has <b>no agent-ready set</b> of these.</p>
     </div>
   </div>
-  <p class="lead" style="margin-top:36px">Cauce connects the two: a Cardano agent buys from x402 APIs on other chains, and every payment is settled, refundable and capped in ADA by validators on Cardano.</p>
+  <p class="lead" style="margin-top:36px">Cauce connects the two: a Cardano agent pays x402 APIs on other chains in ADA. Orders are escrowed and refundable, tabs are capped by their prepaid balance, and the agent's wallet caps its spending.</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>2</span></div>
 </section>
 
 <!-- 3. The hub: primitives -->
 <section class="slide">
   <p class="kicker">The hub</p>
-  <h2>Six building blocks for agents, on Cardano.</h2>
+  <h2>Six building blocks for agents.</h2>
   <div class="tcard">
     <table class="tight" style="font-size:15px">
-      <tr><th>Building block</th><th>What it gives an agent</th><th>Cardano piece</th><th>Status</th></tr>
-      <tr><td><b>Conditional payment</b></td><td>Pay for one purchase; get everything back if it fails or times out</td><td><span class="mono">settlement</span> · Order</td><td><span class="badge b-warn">Specified · #9</span></td></tr>
-      <tr><td><b>Prepaid tab</b></td><td>Many calls on signed vouchers; one on-chain claim per 5 ADA owed</td><td><span class="mono">settlement</span> · Tab</td><td><span class="badge b-warn">Specified · #10</span></td></tr>
-      <tr><td><b>Liquidity pool</b></td><td>Someone fronts the USDC on the other chain; investors earn the 1% pool fee</td><td><span class="mono">pool</span> + <span class="mono">share</span></td><td><span class="badge b-warn">Specified · #11</span></td></tr>
-      <tr><td><b>Spending mandate</b></td><td>A smart wallet with a lovelace cap and an allow-list, so a leaked key is bounded</td><td>ContractsLibrary smart wallet</td><td><span class="badge b-warn">Planned · #14</span></td></tr>
+      <tr><th>Building block</th><th>What it gives an agent</th><th>Piece</th><th>Status</th></tr>
+      <tr><td><b>Conditional payment</b></td><td>Pay for one purchase; get everything back if it fails or times out</td><td><span class="mono">settlement</span> · Order</td><td><span class="badge b-ok">Built · #9</span></td></tr>
+      <tr><td><b>Prepaid tab</b></td><td>Many calls on signed vouchers, claimed in batches of about 5 ADA</td><td><span class="mono">settlement</span> · Tab</td><td><span class="badge b-ok">Built · #10</span></td></tr>
+      <tr><td><b>Liquidity pool</b></td><td>The pool funds the relayer's USDC on the other chain; investors earn the 1% pool fee</td><td><span class="mono">pool</span> + <span class="mono">share</span></td><td><span class="badge b-ok">Built · #11</span></td></tr>
+      <tr><td><b>Spending mandate</b></td><td>Per-purchase and 30-day lovelace caps bound a leaked key (demo: 51 and 250 ADA); an allow-list limits destinations</td><td>ContractsLibrary smart wallet</td><td><span class="badge b-ok">Built · #14</span></td></tr>
       <tr><td><b>Governed fees and caps</b></td><td>Fees and caps on-chain, 3% ceiling, changes after a delay</td><td>Settings UTxO (not on preprod yet)</td><td><span class="badge b-ok">Built · #12</span></td></tr>
-      <tr><td><b>Agent tooling</b></td><td>Claude searches, quotes and buys; providers charge through a tab</td><td>MCP server, API gateway</td><td><span class="badge b-warn">Planned · #19, #21</span></td></tr>
+      <tr><td><b>Agent tooling</b></td><td>Claude searches, quotes and buys; providers charge through a tab</td><td>MCP server, API gateway (off-chain)</td><td><span class="badge b-warn">Planned · #19, #21</span></td></tr>
     </table>
   </div>
-  <p class="small" style="margin-top:14px"><b>Chains:</b> the relayer pays on Base first (#17). Each further x402 chain needs its own relayer; EVM chains fit the release's 32-byte tx hash as specified. Whether agents can pay Cauce over x402 on Cardano through the facilitator is an open spike (#8).</p>
+  <p class="small" style="margin-top:14px">Built means merged with tests (Aiken, #13; vitest off-chain); nothing is on preprod yet (#16). <b>Chains:</b> our x402 seller and payer run on Base Sepolia (#18), and the relayer that pays orders there is next (#17). The spec names Base only: another chain needs a spec change (a chain id in the order and the release; today there is one relayer key and one outside balance). Paying Cauce over x402 on Cardano is an open spike (#8).</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/ · docs/tech-decisions.md (D-10, D-15) · 3</span></div>
 </section>
 
-<!-- 3. Solution / how it works -->
+<!-- 4. How it works -->
 <section class="slide">
   <p class="kicker">How it works · first chain: Base</p>
   <h2>The agent pays in ADA; a pool fronts the USDC.</h2>
@@ -211,12 +211,12 @@
   <div class="grid g3" style="margin-top:28px">
     <div class="card"><h3>If the purchase fails</h3><p class="body">The relayer <b>cancels</b>, or after the deadline <b>anyone</b> can refund. The money can only go back to the buyer.</p></div>
     <div class="card"><h3>Investors fund the pool</h3><p class="body">They deposit ADA for <b>share tokens</b>. The 1% pool fee raises the value of each share; no new shares are minted for it.</p></div>
-    <div class="card"><h3>Rules are validator code</h3><p class="body">Three Aiken validators, <span class="mono">settlement</span>, <span class="mono">pool</span> and <span class="mono">share</span>, plus a <b>Settings</b> UTxO with the fees and caps. Specified; being written (#9–#11).</p></div>
+    <div class="card"><h3>Rules are validator code</h3><p class="body">Three Aiken validators, <span class="mono">settlement</span>, <span class="mono">pool</span> and <span class="mono">share</span>, plus a <b>Settings</b> UTxO with the fees and caps. Built with Aiken tests (#9–#11, #13); not on preprod yet (#16).</p></div>
   </div>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Spec: spec/settlement.md, spec/pool.md · 4</span></div>
 </section>
 
-<!-- 4. Tabs -->
+<!-- 5. Tabs -->
 <section class="slide">
   <p class="kicker">For many small calls</p>
   <h2>A tab: prepay once, sign a voucher per call, settle in batches.</h2>
@@ -244,7 +244,7 @@
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>5</span></div>
 </section>
 
-<!-- 5. Business model: who pays what -->
+<!-- 6. Business model: who pays what -->
 <section class="slide">
   <p class="kicker">How Cauce makes money</p>
   <h2>1% to Cauce on every order and every tab claim.</h2>
@@ -265,7 +265,7 @@
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Settings, Release, Claim, Close · 6</span></div>
 </section>
 
-<!-- 6. Batching and caps -->
+<!-- 7. Batching and caps -->
 <section class="slide">
   <p class="kicker">Making 1% work on small payments</p>
   <h2 style="margin-bottom:18px">No 1% fee ever travels on its own.</h2>
@@ -280,14 +280,14 @@
     <table class="tight">
       <tr><th>Settings (launch values, #12)</th><th class="r">Value</th><th>What it bounds</th></tr>
       <tr><td><span class="mono">max_order_price</span></td><td class="r"><b>50 ADA</b></td><td>The largest single order the relayer fronts</td></tr>
-      <tr><td><span class="mono">outside_cap</span></td><td class="r"><b>1,000 ADA</b></td><td>Pool money outside Cardano (the relayer's Base balance) at any time</td></tr>
+      <tr><td><span class="mono">outside_cap</span></td><td class="r"><b>1,000 ADA</b></td><td>Pool money the relayer can hold outside Cardano, checked whenever it rises</td></tr>
       <tr><td>Changing a fee or cap</td><td class="r"><b>1-hour delay</b></td><td>Propose, wait, apply. Above 3% needs a new contract version</td></tr>
     </table>
   </div>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Claim batching · spec/pool.md › PayTreasury · 7</span></div>
 </section>
 
-<!-- 7. Yield scenario -->
+<!-- 8. Yield scenario -->
 <section class="slide">
   <p class="kicker">Investor yield: a scenario, not a forecast</p>
   <h2>Yield follows order volume; the cap bounds money in flight.</h2>
@@ -313,7 +313,7 @@
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/pool.md › Share math · 8</span></div>
 </section>
 
-<!-- 8. Demo -->
+<!-- 9. Demo -->
 <section class="slide">
   <p class="kicker">Demo · runs today with <span class="mono" style="text-transform:none">just frontend</span></p>
   <h2 style="margin-bottom:20px">The dashboard investors and providers will use.</h2>
@@ -333,7 +333,7 @@
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Demo video: #27 · 9</span></div>
 </section>
 
-<!-- 9. Why Cardano -->
+<!-- 10. Why Cardano -->
 <section class="slide">
   <p class="kicker">Why Cardano</p>
   <h2>The guarantees are validator rules.</h2>
@@ -343,11 +343,11 @@
     <div class="card"><h3>Vouchers are checked on-chain</h3><p class="body">An ed25519 signature over a fixed byte layout, verified in Aiken. Calls cost nothing on-chain until the provider claims.</p></div>
     <div class="card"><h3>Spending and fees are capped by scripts</h3><p class="body">The agent pays from a smart wallet with a lovelace cap (#14). Fees come from Settings with a 3% ceiling and an apply delay.</p></div>
   </div>
-  <p class="small" style="margin-top:18px">These are properties of the design in <span class="mono">spec/</span>; the validators that enforce them are still being written (#9, #10, #11, #14).</p>
+  <p class="small" style="margin-top:18px">The validators and the wallet that enforce them are built and tested (#9–#11, #13, #14), but not deployed yet (#16).</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>10</span></div>
 </section>
 
-<!-- 10. Risks -->
+<!-- 11. Risks -->
 <section class="slide">
   <p class="kicker">Risks</p>
   <h2>What we trust, and who bears it.</h2>
@@ -368,41 +368,41 @@
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>docs/how-it-works.md › What we trust · 11</span></div>
 </section>
 
-<!-- 11. Status and roadmap -->
+<!-- 12. Status and roadmap -->
 <section class="slide">
-  <p class="kicker">Status on Dec 10, 2026 · work in progress</p>
-  <h2>Specified and on screen; the validators come next.</h2>
+  <p class="kicker">Status on Dec 11, 2026 · work in progress</p>
+  <h2>Built and tested; deployment and the relayer come next.</h2>
   <div class="grid g2" style="gap:24px">
     <div class="tcard">
-      <table style="font-size:15px">
+      <table class="tight" style="font-size:15px">
         <tr><th>Works today</th><th></th></tr>
-        <tr><td>Protocol spec for <span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span> (v2.1)</td><td><span class="badge b-ok">Done</span></td></tr>
-        <tr><td>Validator skeletons with final types; blueprint <span class="mono">plutus.json</span>. Every path fails on purpose until implemented</td><td><span class="badge b-ok">Done</span></td></tr>
-        <tr><td>Settings instance: deploy and read back; <span class="mono">settlement</span> checks it (not on preprod yet)</td><td><span class="badge b-ok">Done</span></td></tr>
-        <tr><td>Off-chain library bound to the blueprint</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Protocol spec for <span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span></td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td><span class="mono">settlement</span> (orders, tabs), <span class="mono">pool</span> and <span class="mono">share</span>, with Aiken tests for every path (#9–#11, #13)</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Off-chain transaction builders and the agent's mandate wallet (#20, #14)</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Settings instance: fees and caps, deploy and read back (#12)</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Our x402 seller and payer on Base Sepolia (#5, #18)</td><td><span class="badge b-ok">Done</span></td></tr>
         <tr><td>Dashboard: Pool and API providers, <span class="mono">just frontend</span></td><td><span class="badge b-info">Sample data</span></td></tr>
         <tr><td>CI: <span class="mono">just build</span> and <span class="mono">just test</span> on every PR</td><td><span class="badge b-ok">Done</span></td></tr>
       </table>
     </div>
     <div class="tcard">
-      <table style="font-size:15px">
+      <table class="tight" style="font-size:15px">
         <tr><th>Pending</th><th class="r">Issue</th></tr>
-        <tr><td><span class="mono">settlement</span>: orders, then tabs</td><td class="r">#9, #10</td></tr>
-        <tr><td><span class="mono">pool</span> and <span class="mono">share</span></td><td class="r">#11</td></tr>
-        <tr><td>Aiken tests for every path; devnet end-to-end</td><td class="r">#13, #15</td></tr>
-        <tr><td>Agent mandate wallet</td><td class="r">#14</td></tr>
-        <tr><td>Deploy on preprod; dashboard chain adapters</td><td class="r">#16, #44, #46</td></tr>
-        <tr><td>Relayer on Base; test x402 API</td><td class="r">#17, #18</td></tr>
-        <tr><td>Off-chain transactions; API gateway</td><td class="r">#20, #21</td></tr>
+        <tr><td>Devnet end-to-end tests of the full flow</td><td class="r">#15</td></tr>
+        <tr><td>Deploy on preprod</td><td class="r">#16</td></tr>
+        <tr><td>Relayer paying orders on Base and reporting back</td><td class="r">#17</td></tr>
         <tr><td>MCP server so Claude can search, quote and buy</td><td class="r">#19</td></tr>
+        <tr><td>API gateway charging through the tab</td><td class="r">#21</td></tr>
+        <tr><td>Dashboard chain adapters</td><td class="r">#44, #46</td></tr>
+        <tr><td>x402 on Cardano through the facilitator (spike)</td><td class="r">#8</td></tr>
       </table>
     </div>
   </div>
-  <p class="small" style="margin-top:16px"><b>After the hackathon:</b> more x402 chains beyond Base (a relayer per chain); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; possibly a stablecoin later (a new contract version).</p>
-  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>README › What works today · 12</span></div>
+  <p class="small" style="margin-top:16px"><b>After the hackathon:</b> more x402 chains beyond Base (a spec change: a chain id per order and release, relayer support per chain); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; possibly a stablecoin later (a new contract version).</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>GitHub issue states, Dec 11 · 12</span></div>
 </section>
 
-<!-- 12. Team and next steps -->
+<!-- 13. Team and next steps -->
 <section class="slide">
   <p class="kicker">Team and next steps</p>
   <h2>Three people, one protocol.</h2>
@@ -413,8 +413,8 @@
   </div>
   <div class="grid g2" style="margin-top:28px; gap:28px">
     <ul class="clean">
-      <li><b>Next:</b> the three validators, their Aiken tests, and a preprod deployment.</li>
-      <li><b>Then:</b> the relayer paying a test x402 API on Base Sepolia and the gateway charging through a tab, end to end; then a second x402 chain.</li>
+      <li><b>Next:</b> deploy on preprod and run the full flow on a devnet (#16, #15).</li>
+      <li><b>Then:</b> the relayer paying our x402 API on Base Sepolia (#17), the gateway charging through a tab (#21) and the MCP server (#19). <b>Later:</b> more x402 chains.</li>
     </ul>
     <ul class="clean">
       <li><b>Try it:</b> <span class="mono">just build</span>, <span class="mono">just test</span>, <span class="mono">just frontend</span>.</li>

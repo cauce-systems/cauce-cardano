@@ -17,8 +17,9 @@ binary if it isn't found. Open `pitch.html` in a browser to preview.
 Every figure comes from `spec/settlement.md`, `spec/pool.md`,
 `docs/how-it-works.md` or `README.md`.
 The yield scenario's volumes and pool size are assumptions, and the slide says
-so. When the status changes (#9, #10, #11, #16, #20, #21), update slides 3, 9,
-10 and 12 to match the README's "What works today", then re-export.
+so. Slides 3, 4, 9, 10, 12 and 13 carry status: when any issue named on them
+changes state, update them to match GitHub (the README's "What works today"
+lags behind on Dec 11), then re-export.
 
 To refresh the screenshots, with `just frontend` running:
 
