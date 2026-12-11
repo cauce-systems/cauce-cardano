@@ -7,7 +7,7 @@ import type { LeaderboardEntry } from "./types";
 // each other (AGENTS.md golden rule 5), so it lives here too.
 export function rankHolders(holders: readonly { address: string; quantity: string }[], exclude: readonly string[] = []): LeaderboardEntry[] {
   const sorted = holders
-    .filter((h) => !exclude.includes(h.address))
+    .filter((h) => !exclude.includes(h.address) && !isScriptAddress(h.address))
     .map((h) => ({ address: h.address, points: BigInt(h.quantity) }))
     .filter((h) => h.points > 0n)
     .sort((a, b) => (a.points === b.points ? a.address.localeCompare(b.address) : a.points > b.points ? -1 : 1));
@@ -17,6 +17,14 @@ export function rankHolders(holders: readonly { address: string; quantity: strin
     ranked.push({ rank, ...h });
   });
   return ranked;
+}
+
+// A Shelley address that pays a script: header type 1, 3, 5 or 7, the first
+// bech32 character after "addr1" / "addr_test1" being z, x, 2 or w. Buyers are
+// key addresses; points at the settlement script sit inside open orders.
+export function isScriptAddress(address: string): boolean {
+  const m = /^addr(?:_test)?1(.)/.exec(address);
+  return m !== null && "zx2w".includes(m[1]);
 }
 
 // addr_test1qpemals…cte: enough to tell holders apart in a table.

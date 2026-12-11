@@ -20,6 +20,7 @@ describe("points leaderboard (#30)", () => {
           { address: "addr_a", quantity: "12" },
           { address: "addr_c", quantity: "5" },
           { address: "addr_z", quantity: "0" },
+          { address: "addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u", quantity: "9" },
         ],
         ["addr_settlement"],
       ),

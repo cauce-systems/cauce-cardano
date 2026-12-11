@@ -104,7 +104,7 @@ export function PointsPage({ adapter = pointsAdapter }: { adapter?: PointsAdapte
                 1 point per whole ADA of every order the relayer settles ({formatAda(LOVELACE_PER_POINT * 10n, 0)} or more), minted to
                 the buyer by the settlement contract in the release itself. Nobody can mint them any other way.
               </li>
-              <li>Put points in a later order and each takes {formatAda(report.pointDiscountLovelace, 3)} off Cauce's 1% fee, up to the whole fee. They are burned on release.</li>
+              <li>Put points in a later order and each takes {formatAda(report.pointDiscountLovelace, 3)} off Cauce's fee on that order, up to the whole fee. They are burned on release.</li>
               <li>The pool's fee never changes: points only cost Cauce.</li>
             </ul>
             {report.entries.length > 0 && (
@@ -137,7 +137,7 @@ function leaderboardColumns(discount: bigint): TableColumn<LeaderboardEntry>[] {
       ),
     },
     { key: "points", header: "Points", num: true, width: 120, render: (e) => e.points.toLocaleString("en-US") },
-    { key: "worth", header: "Fee discount", num: true, width: 150, render: (e) => formatAda(e.points * discount, 3) },
+    { key: "worth", header: "Up to", num: true, width: 150, render: (e) => formatAda(e.points * discount, 3) },
   ];
 }
 
@@ -149,7 +149,7 @@ function Totals({ report }: { report: PointsReport }) {
       <Metric
         label="Discount they're worth"
         value={formatAda(report.totalPoints * report.pointDiscountLovelace, 3)}
-        detail="Off Cauce's fee on future orders"
+        detail="At most Cauce's whole fee on each order"
         compact
       />
     </MetricGroup>

@@ -50,6 +50,17 @@ export function pointsIn(utxo: UTxO, settlementHash: string): bigint {
   return utxo.output.amount.filter((a) => a.unit === unit).reduce((s, a) => s + BigInt(a.quantity), 0n);
 }
 
+/**
+ * Whether a Shelley address pays a script: the header's type (its first
+ * bech32 character after "addr1" / "addr_test1") is 1, 3, 5 or 7, which
+ * encode as z, x, 2 and w. Buyers are key addresses; points at a script (the
+ * settlement script, inside open orders) aren't anyone's yet.
+ */
+export function isScriptAddress(address: string): boolean {
+  const m = /^addr(?:_test)?1(.)/.exec(address);
+  return m !== null && "zx2w".includes(m[1]);
+}
+
 export type LeaderboardEntry = { rank: number; address: string; points: bigint };
 
 /**
@@ -60,7 +71,7 @@ export type LeaderboardEntry = { rank: number; address: string; points: bigint }
  */
 export function rankHolders(holders: { address: string; quantity: string }[], exclude: string[] = []): LeaderboardEntry[] {
   const sorted = holders
-    .filter((h) => !exclude.includes(h.address))
+    .filter((h) => !exclude.includes(h.address) && !isScriptAddress(h.address))
     .map((h) => ({ address: h.address, points: BigInt(h.quantity) }))
     .filter((h) => h.points > 0n)
     .sort((a, b) => (a.points === b.points ? a.address.localeCompare(b.address) : a.points > b.points ? -1 : 1));

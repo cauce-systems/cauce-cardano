@@ -1,4 +1,4 @@
-import { type LeaderboardEntry, POINTS_MIN_PRICE, pointsUnit, rankHolders } from "./points.js";
+import { type LeaderboardEntry, POINTS_MIN_PRICE, POINTS_OUTPUT_LOVELACE, pointsUnit, rankHolders } from "./points.js";
 import {
   deserializeAddress,
   type MeshWallet,
@@ -306,10 +306,30 @@ export async function releaseOrder(options: {
     settings,
     baseTxHash: options.baseTxHash,
     now: Date.now(),
-    earn: (options.points ?? "auto") === "auto" ? order.order.price >= POINTS_MIN_PRICE : options.points === true,
+    earn: await shouldEarn(options.points ?? "auto", order.order.price, options.relayer),
   });
   return submitAndWait(chain, options.relayer, parts);
 }
+
+/**
+ * Whether a release grants points. "auto": the order is big enough, and the
+ * relayer has room for the points' output (its minimum ADA) on top of the
+ * fee and collateral. The relayer has already paid on Base by now, so a
+ * release must never fail for want of the points' ADA: without the room, it
+ * releases without points.
+ */
+async function shouldEarn(points: "auto" | boolean, price: bigint, relayer: MeshWallet): Promise<boolean> {
+  if (points !== "auto") return points;
+  if (price < POINTS_MIN_PRICE) return false;
+  const lovelace = (await relayer.getUtxos())
+    .flatMap((u) => u.output.amount)
+    .filter((a) => a.unit === "lovelace")
+    .reduce((s, a) => s + BigInt(a.quantity), 0n);
+  return lovelace >= POINTS_OUTPUT_LOVELACE + RELEASE_HEADROOM;
+}
+
+/** Fee and collateral a release needs besides the points' output, with margin. */
+const RELEASE_HEADROOM = 10_000_000n;
 
 /** Refund (anyone, after the deadline): the whole order back to the buyer. */
 export async function refundOrder(options: {

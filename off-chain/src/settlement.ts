@@ -28,7 +28,7 @@ import {
   type OrderDatum,
   orderDatumToData,
 } from "./mandate-wallet.js";
-import { earnedPoints, POINTS_OUTPUT_LOVELACE, POINTS_TOKEN_NAME_HEX, pointsDiscount, pointsIn, pointsUnit } from "./points.js";
+import { earnedPoints, POINTS_OUTPUT_LOVELACE, POINTS_TOKEN_NAME_HEX, pointsDiscount, pointsIn, pointsUnit, usefulPoints } from "./points.js";
 import { type CauceSettings } from "./settings.js";
 import { addressToData, type TabId, voucherMessage } from "./voucher.js";
 
@@ -294,6 +294,9 @@ export function lockParts(p: {
   if (p.order.price <= 0n) throw new Error("The order's price must be positive");
   if (p.order.deadline <= BigInt(p.now)) throw new Error("The order's deadline has already passed");
   const fullFee = feeOf(p.order.price, p.settings.cauceFeeBps);
+  if (points > usefulPoints(fullFee)) {
+    throw new Error(`${points} points is more than this order can use: ${usefulPoints(fullFee)} cancel Cauce's whole fee, and the rest would be burned for nothing`);
+  }
   const least = p.order.price + feeOf(p.order.price, p.settings.poolFeeBps) + fullFee - pointsDiscount(points, fullFee);
   if (p.order.price > p.settings.maxOrderPrice) {
     throw new Error(`The price is over the cap of ${p.settings.maxOrderPrice} lovelace`);

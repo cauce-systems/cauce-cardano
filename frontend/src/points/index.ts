@@ -14,7 +14,6 @@ import type { PointsAdapter } from "./types";
 // also the points policy.
 export const PREPROD_SETTLEMENT = {
   hash: "",
-  address: "",
 };
 
 function pick(): PointsAdapter {
@@ -25,7 +24,6 @@ function pick(): PointsAdapter {
   return createChainPoints({
     provider: chain.provider,
     policyId,
-    settlementAddress: policyId === PREPROD_SETTLEMENT.hash ? PREPROD_SETTLEMENT.address : undefined,
   });
 }
 

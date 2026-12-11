@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { earnedPoints, POINT_DISCOUNT, pointsDiscount, rankHolders, usefulPoints } from "./points.js";
+import { earnedPoints, isScriptAddress, POINT_DISCOUNT, pointsDiscount, rankHolders, usefulPoints } from "./points.js";
 
 describe("points math (#30, spec/settlement.md › Points)", () => {
   it("earns 1 point per whole ADA of the price, rounded down", () => {
@@ -25,9 +25,12 @@ describe("points math (#30, spec/settlement.md › Points)", () => {
         { address: "addr_a", quantity: "12" },
         { address: "addr_c", quantity: "5" },
         { address: "addr_z", quantity: "0" },
+        { address: "addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u", quantity: "9" },
       ],
       ["addr_script"],
     );
+    expect(isScriptAddress("addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u")).toBe(true);
+    expect(isScriptAddress("addr_test1qpemalsq5kju6np36lln4ssn7yq878z803mc5uq24dqqddq43ksvrdscvzhaka5gmy2thusadtsykgq82m5z23lcdctqxz6cte")).toBe(false);
     expect(ranked).toEqual([
       { rank: 1, address: "addr_a", points: 12n },
       { rank: 2, address: "addr_b", points: 5n },

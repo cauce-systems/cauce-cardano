@@ -364,6 +364,9 @@ describe("points (#30)", () => {
     // Never below price plus the pool's fee.
     expect(orderLockLovelace(10_000_000n, 100n, 100n, 1_000n)).toBe(10_100_000n);
     expect(() => lock(least, -1n)).toThrow(/negative/);
+    // 20 points cancel the 0.1 ADA fee; a 21st would be burned for nothing.
+    expect(() => lock(10_100_000n, 21n)).toThrow(/more than this order can use/);
+    expect(outputsOf(lock(10_100_000n, 20n))).toHaveLength(1);
   });
 
   it.runIf(spends)("releases an order holding points: discounted tag, points burned, not sent to the pool", () => {
