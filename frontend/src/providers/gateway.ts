@@ -240,7 +240,9 @@ export function createGatewayProviders(o: GatewayProvidersOptions): ProvidersAda
         paidCalls: route.paidCalls,
         earnedLovelace: sum(tabs.map((t) => t.voucherLovelace)),
         claimedLovelace: claimed,
-        receivedLovelace: claimed - sum(claims.map((x) => x.cauceFeeLovelace)),
+        // From the datums, not the claim history: `fees` is every fee the tab's
+        // claims accrued (spec › Claim rule 8), even if a walk back stopped short.
+        receivedLovelace: claimed - sum(mine.map((t) => t.datum.fees)),
         unclaimedLovelace: owed(open),
         lapsedLovelace: owed(expired),
         expiringLovelace: owed(open.filter((t) => t.expiry <= asOf + EXPIRING_SOON_MS)),

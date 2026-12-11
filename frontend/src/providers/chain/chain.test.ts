@@ -107,7 +107,8 @@ describe("chain readers", () => {
   it("Koios: reads UTxOs with their assets and datums, and a transaction's inputs", async () => {
     const reader = koiosReader("https://koios/api/v1", (async (url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body));
-      if (url.endsWith("/address_utxos")) {
+      if (url.includes("/address_utxos")) {
+        expect(url).toContain("/address_utxos?offset=0&limit=1000");
         expect(body).toEqual({ _addresses: ["x"], _extended: true });
         return json([{ tx_hash: "aa", tx_index: 1, address: "x", value: "7", asset_list: [{ policy_id: "pp", asset_name: "01", quantity: "1" }], inline_datum: { bytes: "d87980", value: {} } }]);
       }

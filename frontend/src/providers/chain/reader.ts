@@ -163,6 +163,8 @@ const koiosUtxo = (u: KoiosUtxo): ChainUtxo => {
   };
 };
 
+const KOIOS_PAGE = 1000;
+
 export function koiosReader(baseUrl: string, f: Fetch = fetch): ChainReader {
   const base = baseUrl.replace(/\/+$/, "");
   const post = <T>(path: string, body: unknown) =>
@@ -171,8 +173,13 @@ export function koiosReader(baseUrl: string, f: Fetch = fetch): ChainReader {
     );
   return {
     async utxosAt(address) {
-      const rows = await post<KoiosUtxo[]>("/address_utxos", { _addresses: [address], _extended: true });
-      return rows.map(koiosUtxo);
+      // Koios answers at most 1000 rows; page with offset (PostgREST).
+      const out: ChainUtxo[] = [];
+      for (let offset = 0; ; offset += KOIOS_PAGE) {
+        const rows = await post<KoiosUtxo[]>(`/address_utxos?offset=${offset}&limit=${KOIOS_PAGE}`, { _addresses: [address], _extended: true });
+        out.push(...rows.map(koiosUtxo));
+        if (rows.length < KOIOS_PAGE) return out;
+      }
     },
     async tx(hash) {
       const [info] = await post<{ tx_timestamp: number; inputs: KoiosUtxo[]; outputs: KoiosUtxo[] }[]>("/tx_info", {

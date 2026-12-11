@@ -1,8 +1,8 @@
 // The real adapter against a running devnet and gateway (#46 Done when: it
 // passes providersAdapterContract against the devnet). Runs when the root .env
 // names both, e.g. after `just -f devnet/Justfile dev` and
-// `just -f off-chain/Justfile gateway-devnet`; skips otherwise, so CI without
-// them stays green.
+// `just -f off-chain/Justfile gateway-devnet`; skips otherwise (or when the
+// gateway doesn't answer /health), so CI without them stays green.
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe } from "vitest";
@@ -25,7 +25,15 @@ const env = { ...rootEnv(), ...Object.fromEntries(Object.entries(process.env).fi
 const indexerUrl = env.INDEXER_URL ?? "";
 const gatewayUrl = env.GATEWAY_URL ?? "";
 
-describe.runIf(indexerUrl !== "" && gatewayUrl !== "")("against the devnet and a running gateway", () => {
+// A GATEWAY_URL left behind by a gateway that died is no reason to fail.
+const gatewayUp =
+  gatewayUrl !== "" &&
+  (await fetch(`${gatewayUrl.replace(/\/+$/, "")}/health`, { signal: AbortSignal.timeout(2_000) }).then(
+    (r) => r.ok,
+    () => false,
+  ));
+
+describe.runIf(indexerUrl !== "" && gatewayUp)("against the devnet and a running gateway", () => {
   providersAdapterContract("gateway (devnet)", async () =>
     createGatewayProviders({ gatewayUrl, reader: readerFor({ kind: "devnet", url: indexerUrl }), chainLabel: "devnet", cacheMs: 0 }),
   );

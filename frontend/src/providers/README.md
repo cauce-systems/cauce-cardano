@@ -59,6 +59,18 @@ chain couldn't have produced.
 4. A tab belongs to the route that pays its payee. Closed tabs are gone from
    the chain, so they leave the totals; paid calls still count every call.
 
+What the check can't catch: the ledger carries no voucher signatures, so a
+buggy gateway could still report a voucher anywhere between `claimed` and what
+the tab can pay. Received comes from the datums (`claimed - fees`); the claim
+list from walking each tab's transactions. Calls per day are the gateway's
+hourly counts put into local days, so a time zone with a half-hour offset can
+move one hour to the next day. Routes are expected to pay providers' key
+addresses: a tab paying the pool carries its fee in the payout instead of
+`fees`, and would show no fee.
+
+`GATEWAY_URL` and the blueprint are read when `just frontend` starts: restart
+it after starting or stopping a gateway.
+
 `explorerUrl` links Cardanoscan for preprod, preview and mainnet; nothing on
 the devnet.
 
