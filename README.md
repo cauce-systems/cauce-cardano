@@ -69,6 +69,35 @@ The `devnet/` directory runs a local throwaway chain via Yaci DevKit. `just test
 just test-integration
 ```
 
+## Settings: fees and caps
+
+The validators read their fees and caps from our own instance of the
+ContractsLibrary Settings contract (`spec/settlement.md` › Settings). Launch
+values: pool fee 1% (`100` bps), Cauce fee 1% (`100` bps), orders up to 50 ADA
+(`max_order_price`), and at most 1 000 ADA fronted outside Cardano
+(`outside_cap`). Changes go through propose, a 1-hour delay, then apply.
+
+Put the deployer's `MNEMONIC=` in `off-chain/.env` (gitignored; never on the
+command line, where it lands in your shell history), then:
+
+```bash
+just -f devnet/Justfile dev                    # in another terminal
+just -f off-chain/Justfile deploy-settings
+just -f off-chain/Justfile check-settings <settings_policy>
+```
+
+The deployer's key administers the instance: keep its mnemonic. Each launch
+is a new instance with a new `settings_policy`, the first parameter of the
+`settlement` and `pool` validators.
+
+| Network | `settings_policy` | Launch tx |
+|---|---|---|
+| Preview | not deployed yet | |
+
+Example output only: a throwaway local devnet run (2026-12-10, gone once the
+devnet stopped) gave `settings_policy`
+`e2b7e7206de69c8939408c96a4065a3d047b66d524abf694c5523831`.
+
 ## Frontend: dashboard
 
 The `frontend/` directory is the Cauce dashboard (Vite + React). Start it with one command:
