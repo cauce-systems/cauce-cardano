@@ -161,13 +161,20 @@ describe.runIf(onDevnet).sequential("settlement and pool builders on the devnet"
     // The demo's buy: the agent signs, the money comes out of the mandate
     // wallet the owner funded, the Order names the owner as buyer.
     const agent = await wallet("10");
+    // After the launch every owner UTxO carries share tokens; the wallet's
+    // one-shot mint needs an ADA-only seed. A faucet top-up is one.
+    const faucet = provider as unknown as { addressTopup(a: string, ada: string): Promise<unknown> };
+    const seedsBefore = (await provider.fetchAddressUTxOs(ownerAddress)).length;
+    await faucet.addressTopup(ownerAddress, "30");
+    for (let i = 0; i < 30 && (await provider.fetchAddressUTxOs(ownerAddress)).length === seedsBefore; i++) await sleep(1_000);
+    await sleep(11_000); // the owner wallet's UTxO cache
     const { wallet: mandate } = await launchMandateWallet({
       owner,
       agentAddress: await agent.getChangeAddress(),
       provider,
       network,
       networkId: 0,
-      // A long period, so the lock never waits for the next one.
+      // A long period: a lock waits for the next one only in the last ~30 s of the hour.
       caps: { perPurchaseMax: 10n * ADA, periodMax: 50n * ADA, periodMs: 60 * 60_000 },
       settlementHash: deployment.settlementHash,
       fund: 20n * ADA,
