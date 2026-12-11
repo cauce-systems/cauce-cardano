@@ -61,8 +61,11 @@ export const MIN_LOCK_WINDOW_MS = 30_000;
 /** How far before now a lock's validity starts, in ms: nodes' tips lag the clock. */
 export const LOCK_SLACK_MS = 10_000;
 
-/** How long a lock stays valid at most, in ms (it is cut at the period's end). */
-export const LOCK_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a lock stays valid at most, in ms (it is cut at the period's end).
+ * Under the devnet's 300 s horizon, like `SPEND_TTL_MS` in settlement.ts (#65).
+ */
+export const LOCK_TTL_MS = 4 * 60 * 1000;
 
 /**
  * Caps for the demo. Per purchase: the largest lock is a 50 ADA order

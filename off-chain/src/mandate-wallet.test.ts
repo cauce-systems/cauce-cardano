@@ -183,7 +183,9 @@ describe("periods", () => {
     // Less than 30 s left: wait for the next period, plus the 10 s.
     expect(lockWindow(100_000, 60_000)).toEqual({ waitMs: 30_000 });
     const month = lockWindow(1_000_000, PERIOD_30_DAYS_MS);
-    expect(month).toEqual({ from: 990_000, until: 1_000_000 + 600_000 });
+    expect(month).toEqual({ from: 990_000, until: 1_000_000 + 240_000 });
+    // Under the devnet's 300 s horizon: yano rejects a later bound (#65).
+    expect("from" in month && month.until - 1_000_000).toBeLessThan(300_000);
     for (let now = 60_000; now < 120_000; now += 997) {
       const w = lockWindow(now, 60_000);
       if ("from" in w) {

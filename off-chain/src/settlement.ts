@@ -36,10 +36,16 @@ export const TAB_RESERVE = 3_000_000n;
 export const FEE_ENVELOPE = 1_500_000n;
 
 /**
- * How long a Release or Claim stays valid at most, in ms. It's also cut at the
- * order's deadline or the tab's expiry.
+ * How long a settlement spend stays valid at most, in ms. Release and Claim
+ * are also cut at the order's deadline or the tab's expiry.
+ *
+ * 4 minutes keeps the upper bound inside Yaci's devnet horizon: with k = 100,
+ * f = 1 and 1 s slots it knows slot times only 3k/f = 300 s past its tip, and
+ * its built-in node (yano) rejects a later bound with PastHorizon (#65).
+ * Preprod's horizon is 36 h, and 4 minutes is still ample to land a
+ * transaction.
  */
-export const SPEND_TTL_MS = 10 * 60 * 1000;
+export const SPEND_TTL_MS = 4 * 60 * 1000;
 
 /** How far before now a validity window starts, in ms: nodes' tips lag the clock. */
 export const SPEND_SLACK_MS = 10_000;
