@@ -32,7 +32,7 @@ use cauce/order_fixtures.{
   with_signers,
 }
 use cauce/settings.{fee}
-use cauce/types.{CauceSettings, OrderDatum}
+use cauce/types.{CauceSettings, OrderDatum, point_discount, points_token_name}
 
 fn release_full(
   s: CauceSettings,
@@ -539,4 +539,90 @@ test fixtures_are_realistic() {
     (datum().order_hash, 32),
   ]
   list.all(lengths, fn((b, n)) { bytearray.length(b) == n })
+}
+
+// ------------------------------- Points (#30) ---------------------------------
+
+/// The fixture order holding `p` points and `lovelace`.
+fn with_points(p: Int, lovelace: Int) -> Input {
+  own_with(
+    assets.from_lovelace(lovelace)
+      |> assets.add(settlement_hash, points_token_name, p),
+  )
+}
+
+/// Releases `input` with the pool paid its lovelace, tagged `tag_fee`, and
+/// `minted` points in the mint field.
+fn release_points(input: Input, tag_fee: Int, minted: Int) -> Bool {
+  let t = Transaction {
+    ..release_tx(),
+    inputs: [relayer_input(), input],
+    outputs: [
+      pool_payout(
+        assets.from_lovelace(assets.lovelace_of(input.output.value)),
+        tag_fee,
+      ),
+    ],
+    mint: assets.from_asset(settlement_hash, points_token_name, minted),
+  }
+  release_full(fixtures.launch_settings(), datum(), base_tx_hash, input, t)
+}
+
+// INV-20: an order holding `p` points releases with Cauce's fee lowered by
+// exactly `min(p * point_discount, fee)`, the pool's fee unchanged.
+test inv_20_points_discount_cauce_fee_only() {
+  let full = cauce_fee()
+  // 10 points: 0.05 ADA off the 0.1 ADA fee.
+  let off10 = 10 * point_discount
+  let lock10 = locked(price) - off10
+  // 30 points would be 0.15 ADA: capped at the whole fee.
+  let lock30 = locked(price) - full
+  and {
+    release_points(with_points(10, lock10), full - off10, -10),
+    // The tag must say the discounted fee, not the full one or less.
+    !release_points(with_points(10, lock10), full, -10),
+    !release_points(with_points(10, lock10), full - off10 - 1, -10),
+    // The lock must hold the discounted total.
+    !release_points(with_points(10, lock10 - 1), full - off10, -10),
+    // Capped: Cauce's fee goes to 0, never below, and the pool's fee stays.
+    release_points(with_points(30, lock30), 0, -30),
+    !release_points(with_points(30, lock30 - 1), 0, -30),
+    !release_points(with_points(30, lock30), -50_000, -30),
+  }
+}
+
+// INV-21: an order's points are burned on its release, and the release
+// can't also mint.
+test inv_21_release_burns_the_orders_points() {
+  let fee10 = cauce_fee() - 10 * point_discount
+  let input = with_points(10, locked(price) - 10 * point_discount)
+  and {
+    release_points(input, fee10, -10),
+    // Burning more (the relayer's own points too) is fine.
+    release_points(input, fee10, -12),
+    // Not burned, burned short, or minted instead.
+    !release_points(input, fee10, 0),
+    !release_points(input, fee10, -9),
+    !release_points(input, fee10, 10),
+    // An order without points: nothing to burn, the full fee.
+    release_points(own(), cauce_fee(), 0),
+  }
+}
+
+// A refund returns the points with the rest of the order.
+test refund_returns_the_points() {
+  let input = with_points(10, locked(price))
+  let t = Transaction {
+    ..refund_tx(),
+    inputs: [input],
+    outputs: [buyer_payout(input.output.value)],
+  }
+  let without = Transaction {
+    ..t,
+    outputs: [buyer_payout(assets.from_lovelace(locked(price)))],
+  }
+  and {
+    order.refund(datum(), input, settlement_hash, t),
+    !order.refund(datum(), input, settlement_hash, without),
+  }
 }

@@ -18,8 +18,9 @@ use aiken/primitive/bytearray
 use cardano/address.{Address}
 use cardano/assets.{Assets}
 use cardano/transaction.{InlineDatum, Input, Output, Transaction}
+use cauce/points
 use cauce/settings.{fee}
-use cauce/types.{CauceSettings, OrderDatum, Payout}
+use cauce/types.{CauceSettings, OrderDatum, Payout, points_token_name}
 
 /// `Release { base_tx_hash }`: the relayer reports the payment and the whole
 /// order goes to the pool, tagged with Cauce's fee.
@@ -30,12 +31,17 @@ pub fn release(
   datum: OrderDatum,
   base_tx_hash: ByteArray,
   own: Input,
-  _own_hash: ScriptHash,
+  own_hash: ScriptHash,
   tx: Transaction,
 ) -> Bool {
   let price = datum.price
   let pool_fee = fee(price, settings.pool_fee_bps)
-  let cauce_fee = fee(price, settings.cauce_fee_bps)
+  // Points in the order lower Cauce's fee (spec › Points).
+  let held = assets.quantity_of(own.output.value, own_hash, points_token_name)
+  let full_fee = fee(price, settings.cauce_fee_bps)
+  let cauce_fee = full_fee - points.discount(held, full_fee)
+  let points_out = assets.from_asset(own_hash, points_token_name, held)
+    |> assets.negate
   and {
     // 1. Before `deadline`.
     before(tx.validity_range, datum.deadline),
@@ -49,8 +55,17 @@ pub fn release(
     price <= settings.max_order_price,
     // 6. The order holds the price and both fees, in lovelace.
     assets.lovelace_of(own.output.value) >= price + pool_fee + cauce_fee,
-    // 7. The whole order to the pool, tagged with exactly Cauce's fee.
-    pays_whole(tx.outputs, pool_address, own, cauce_fee),
+    // 7. The whole order but its points to the pool, tagged with exactly
+    //    Cauce's (discounted) fee.
+    pays(
+      tx.outputs,
+      pool_address,
+      own,
+      assets.merge(own.output.value, points_out),
+      cauce_fee,
+    ),
+    // 8. The order's points are burned.
+    held <= 0 || assets.quantity_of(tx.mint, own_hash, points_token_name) <= -held,
   }
 }
 
@@ -115,6 +130,19 @@ fn pays_whole(
   own: Input,
   cauce_fee: Int,
 ) -> Bool {
+  pays(outputs, to, own, own.output.value, cauce_fee)
+}
+
+/// There is an output that pays `to` (same payment and stake credential),
+/// carries exactly the inline datum `Payout { ref: own_ref, cauce_fee }`,
+/// and holds at least `owed`, every asset included.
+fn pays(
+  outputs: List<Output>,
+  to: Address,
+  own: Input,
+  owed: Assets,
+  cauce_fee: Int,
+) -> Bool {
   let tag: Data = Payout { ref: own.output_reference, cauce_fee }
   list.any(
     outputs,
@@ -122,7 +150,7 @@ fn pays_whole(
       and {
         o.address == to,
         o.datum == InlineDatum(tag),
-        covers(o.value, own.output.value),
+        covers(o.value, owed),
       }
     },
   )
