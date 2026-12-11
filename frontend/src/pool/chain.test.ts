@@ -4,11 +4,12 @@
 // chain.devnet.test.ts.
 import { TxBuildError, TxBuilder, TxPlanError, type UTxO } from "@meshsdk/core";
 import { toTxUnspentOutput } from "@meshsdk/core-cst";
+import { cauceDeployment, hasBundledBlueprint, settingsAddress } from "cauce-cardano-off-chain";
 import preprodRecord from "cauce-cardano-off-chain/deployments/preprod.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cip30Api } from "../wallet/cip30";
 import { type ChainProvider, cardanoscanTx, classifyTxError, createChainPool } from "./chain";
-import { type DeploymentRecord, resolvePoolDeployment } from "./deployment";
+import type { DeploymentRecord } from "./deployment";
 import { PoolBusyError, PoolRuleError, WalletError } from "./errors";
 
 vi.mock("@meshsdk/core", async (importOriginal) => ({
@@ -16,10 +17,13 @@ vi.mock("@meshsdk/core", async (importOriginal) => ({
   TxBuilder: vi.fn(),
 }));
 
+// The scripts of the recorded instance, from the bundled blueprint. Not checked
+// against the record (deployment.test.ts does that): these tests only need a
+// consistent deployment, and must not break when a validator changes before
+// the next redeploy. Without a blueprint they skip (golden rule 2).
 const record = preprodRecord as DeploymentRecord;
-const resolved = resolvePoolDeployment({ network: "preprod", label: "preprod" }, { preprod: record });
-if (!("deployment" in resolved)) throw new Error(resolved.reason);
-const { deployment } = resolved;
+const built = cauceDeployment({ ...record, networkId: record.networkId as 0 | 1 });
+const deployment = built ?? ({ sharePolicy: "", poolAddress: "", settingsPolicy: "", networkId: 0 } as never);
 
 const ADA = 1_000_000n;
 const POOL_NFT = deployment.sharePolicy + "706f6f6c";
@@ -49,11 +53,12 @@ function poolUtxo(lovelace: bigint, datum: string, extra: UTxO["output"]["amount
   };
 }
 
-// The preprod Settings UTxO: outside_cap 1,000 ADA.
+// A Settings UTxO for the recorded instance, with the launch values
+// (outside_cap 1,000 ADA).
 const SETTINGS: UTxO = {
-  input: { txHash: "0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b", outputIndex: 0 },
+  input: { txHash: "0f".repeat(32), outputIndex: 0 },
   output: {
-    address: record.scripts ? "addr_test1wqmmkpal0sqrfhm53tl4t38q455c742l2trarswkm94xa8gcru7sk" : "",
+    address: built ? settingsAddress(deployment.settingsPolicy, deployment.networkId) : "",
     amount: [
       { unit: "lovelace", quantity: "1500000" },
       { unit: deployment.settingsPolicy + "73657474696e6773", quantity: "1" },
@@ -124,7 +129,7 @@ function fakeBuild(steps: { build?: () => unknown; sign?: () => unknown; submit?
 
 beforeEach(() => vi.mocked(TxBuilder).mockReset());
 
-describe("chain pool: reading", () => {
+describe.skipIf(!hasBundledBlueprint())("chain pool: reading", () => {
   it("reads B, O, S and F from the pool UTxO, the cap from Settings, and the payouts beside it", async () => {
     const { adapter } = chainWith([poolUtxo(60n * ADA, poolDatum(50n * ADA, 5n * ADA, 3n * ADA)), payout(7n * ADA)]);
     expect(await adapter.getPool()).toEqual({
@@ -166,7 +171,7 @@ describe("chain pool: reading", () => {
   });
 });
 
-describe("chain pool: rules checked before the wallet is asked", () => {
+describe.skipIf(!hasBundledBlueprint())("chain pool: rules checked before the wallet is asked", () => {
   const pool = () => chainWith([poolUtxo(60n * ADA, poolDatum(50n * ADA, 5n * ADA, 15n * ADA))]).adapter; // V = 50 ADA = S
 
   it("rejects a deposit of 0, or too small to mint a share", async () => {
@@ -201,7 +206,7 @@ describe("chain pool: rules checked before the wallet is asked", () => {
   });
 });
 
-describe("chain pool: failures", () => {
+describe.skipIf(!hasBundledBlueprint())("chain pool: failures", () => {
   const pool = () => chainWith([poolUtxo(60n * ADA, poolDatum(50n * ADA, 0n, 0n))]).adapter;
 
   it("maps the person declining to WalletError", async () => {
@@ -244,7 +249,7 @@ describe("chain pool: failures", () => {
   });
 });
 
-describe("chain pool: confirmation", () => {
+describe.skipIf(!hasBundledBlueprint())("chain pool: confirmation", () => {
   it("resolves when the provider finds the transaction", async () => {
     const { adapter } = chainWith([], { ["cd".repeat(32)]: { hash: "cd".repeat(32), block: "b" } });
     await expect(adapter.awaitConfirmation("cd".repeat(32))).resolves.toBeUndefined();
@@ -268,6 +273,19 @@ describe("chain pool: confirmation", () => {
     // the pool UTxO is gone, the wallet's input is still there
     provider.fetchAddressUTxOs.mockImplementation(async (a: string) => (a === WALLET ? [walletUtxo(0n)] : []));
     await expect(adapter.awaitConfirmation(txHash)).rejects.toThrow(/never landed/);
+  });
+
+  it("rejects a transaction that landed with a failed script (only collateral taken)", async () => {
+    const { adapter } = chainWith([], { ["cd".repeat(32)]: { hash: "cd".repeat(32), block: "b", validContract: false } });
+    await expect(adapter.awaitConfirmation("cd".repeat(32))).rejects.toThrow(/refused it/);
+  });
+
+  it("hands back the hash when the submit outcome is unknown, so it isn't sent twice", async () => {
+    const pool = poolUtxo(60n * ADA, poolDatum(50n * ADA, 0n, 0n));
+    const { adapter } = chainWith([pool], { ["ab".repeat(32)]: { hash: "ab".repeat(32), block: "b" } });
+    fakeBuild({ submit: () => Promise.reject(new TxPlanError("SUBMIT_FAILED", "timeout", { details: {} } as never)) });
+    const { txHash } = await adapter.deposit(10n * ADA, wallet([]));
+    await expect(adapter.awaitConfirmation(txHash)).resolves.toBeUndefined();
   });
 
   it("rejects when nothing happens before the timeout", async () => {

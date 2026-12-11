@@ -73,6 +73,8 @@ export interface ChainPoolOptions {
   confirmTimeoutMs?: number;
   // How long some of a transaction's inputs may be spent while others are
   // not before it counts as lost (someone else's transaction took one).
+  // Default: a third of confirmTimeoutMs, at least 30 s, since an indexer can
+  // show one address's spends well after another's.
   lostAfterMs?: number;
 }
 
@@ -136,7 +138,7 @@ export function classifyTxError(e: unknown): unknown {
         return new WalletError("Your wallet doesn't hold enough ADA for this and the network fee.");
       case "INSUFFICIENT_COLLATERAL":
         return new WalletError(
-          "The pool contract needs collateral: keep at least 5 ADA in your wallet outside this transaction.",
+          "The pool contract needs collateral: keep a few ADA (5 is plenty) in your wallet beyond this amount.",
         );
       case "NETWORK_MISMATCH":
         return new WalletError("Your wallet is on another network than the pool.");
@@ -156,7 +158,7 @@ export function createChainPool(options: ChainPoolOptions): PoolAdapter {
   const { deployment, provider, network } = options;
   const pollMs = options.pollMs ?? 3_000;
   const confirmTimeoutMs = options.confirmTimeoutMs ?? 10 * 60_000;
-  const lostAfterMs = options.lostAfterMs ?? 30_000;
+  const lostAfterMs = options.lostAfterMs ?? Math.max(30_000, Math.floor(confirmTimeoutMs / 3));
   const shareUnit = deployment.sharePolicy + SHARE_TOKEN_NAME_HEX;
   const settingsAt = settingsAddress(deployment.settingsPolicy, deployment.networkId);
   // What each transaction this adapter submitted spends, to tell "landed"
@@ -210,11 +212,17 @@ export function createChainPool(options: ChainPoolOptions): PoolAdapter {
       const builder = new TxBuilder({ network, provider });
       const built = await builder.build(parts, { payer: wallet });
       await built.sign();
-      await built.submit();
-      submitted.set(
-        built.txHash,
-        built.inputs.map((i) => ({ txHash: i.txHash, outputIndex: i.outputIndex, address: i.address })),
-      );
+      const inputs = built.inputs.map((i) => ({ txHash: i.txHash, outputIndex: i.outputIndex, address: i.address }));
+      try {
+        await built.submit();
+      } catch (e) {
+        // Outcome unknown: the bytes may be in the mempool. Retrying could
+        // deposit twice, so hand back the hash and let awaitConfirmation say
+        // whether it landed.
+        if (!(e instanceof TxPlanError && e.code === "SUBMIT_FAILED")) throw e;
+        console.warn("Pool transaction: submit outcome unknown, watching for it", e);
+      }
+      submitted.set(built.txHash, inputs);
       return { txHash: built.txHash };
     } catch (e) {
       const mapped = classifyTxError(e);
@@ -223,13 +231,17 @@ export function createChainPool(options: ChainPoolOptions): PoolAdapter {
     }
   }
 
-  async function found(txHash: string): Promise<boolean> {
+  // "in": in a block and its scripts passed. "failed": in a block with
+  // is_valid = false (a script failed; only the collateral was taken).
+  async function found(txHash: string): Promise<"in" | "failed" | undefined> {
+    let info: Awaited<ReturnType<ChainProvider["fetchTxInfo"]>> | undefined;
     try {
-      const info = await provider.fetchTxInfo(txHash);
-      return !!info?.hash || !!info?.block;
+      info = await provider.fetchTxInfo(txHash);
     } catch {
-      return false; // not indexed yet, or the provider doesn't know it
+      return undefined; // not indexed yet, or the provider doesn't know it
     }
+    if (!info?.hash && !info?.block) return undefined;
+    return info.validContract === false ? "failed" : "in";
   }
 
   // Which of `inputs` are still unspent, or undefined if the provider couldn't say.
@@ -287,13 +299,19 @@ export function createChainPool(options: ChainPoolOptions): PoolAdapter {
       const deadline = Date.now() + confirmTimeoutMs;
       let partlySince: number | undefined;
       for (;;) {
-        if (await found(txHash)) break;
+        const seen = await found(txHash);
+        if (seen === "failed") {
+          submitted.delete(txHash);
+          throw new Error(`${txHash} is on chain, but the pool contract refused it: only the collateral was taken.`);
+        }
+        if (seen === "in") break;
         if (inputs) {
           const left = await unspent(inputs);
           if (left && left.length === 0) break;
           if (left && left.length < inputs.length) {
             partlySince ??= Date.now();
             if (Date.now() - partlySince > lostAfterMs) {
+              if ((await found(txHash)) === "in") break;
               submitted.delete(txHash);
               throw new Error(`Another transaction spent an input of ${txHash} first, so it never landed.`);
             }
