@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<!--
+  Cauce pitch deck. Source of docs/pitch/cauce-pitch.pdf.
+  One <section class="slide"> per page, 1280 x 720 px. Re-export with `just pitch`
+  (docs/pitch/export.sh prints this file with headless Chrome).
+  Every number comes from spec/settlement.md, spec/pool.md or README.md, except
+  the yield scenario's inputs, which are labeled as assumptions on the slide.
+  Colors and type follow frontend/src/ui/tokens.css; the mark is CauceMark from
+  frontend/src/ui/Logo.tsx.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cauce: pitch</title>
+<style>
+  @font-face {
+    font-family: 'Instrument Sans';
+    src: url('fonts/instrument-sans-latin-wdth-normal.woff2') format('woff2');
+    font-weight: 400 700; font-stretch: 75% 100%; font-style: normal;
+  }
+  @font-face {
+    font-family: 'Newsreader';
+    src: url('fonts/newsreader-latin-opsz-normal.woff2') format('woff2');
+    font-weight: 200 800; font-style: normal;
+  }
+  :root {
+    --ink: #1a1f1c; --ink-mid: #646b67; --ink-soft: #a7aeaa;
+    --ground: #f6f7f5; --surface: #ffffff; --surface-alt: #fafbfa;
+    --rule: #e3e7e4; --rule-strong: #cdd3cf;
+    --accent: #2e6b55; --accent-ink: #1f4f3e; --accent-wash: #dff7ec;
+    --info: #2b6cb0; --info-wash: #e3eefb;
+    --ok: #2fa84f; --ok-wash: #e7f7eb;
+    --warn: #c77816; --warn-wash: #fbeedd; --warn-ink: #9a5a00;
+    --danger: #d93b3b; --danger-wash: #fbe7e7;
+    --chrome: #27302c; --chrome-ink: #f1f4f2; --chrome-mid: #b0bab5;
+    --sans: 'Instrument Sans', -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+    --display: 'Newsreader', Georgia, serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --card: 0 0 0 1px oklch(0 0 0 / 0.07), 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05);
+  }
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans); color: var(--ink); background: #999;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    font-variant-numeric: tabular-nums;
+  }
+  .slide {
+    width: 1280px; height: 720px; position: relative; overflow: hidden;
+    background: var(--ground); padding: 64px 80px 72px;
+    display: flex; flex-direction: column;
+    break-after: page; page-break-after: always;
+    margin: 0 auto 24px;
+  }
+  .slide:last-child { break-after: auto; page-break-after: auto; }
+  @media print { body { background: none; } .slide { margin: 0; } }
+
+  .kicker { font-size: 15px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 12px; }
+  h1, h2 { font-family: var(--display); font-weight: 500; letter-spacing: -0.01em; margin: 0; }
+  h1 { font-size: 72px; line-height: 1.02; }
+  h2 { font-size: 44px; line-height: 1.1; margin-bottom: 28px; }
+  h3 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  p { margin: 0; }
+  .lead { font-size: 22px; line-height: 1.45; color: var(--ink-mid); max-width: 940px; }
+  .body { font-size: 17px; line-height: 1.5; color: var(--ink-mid); }
+  .body b, .lead b { color: var(--ink); font-weight: 600; }
+  .mono { font-family: var(--mono); font-size: .92em; }
+  .small { font-size: 14px; color: var(--ink-mid); line-height: 1.45; }
+
+  .footer {
+    position: absolute; left: 80px; right: 80px; bottom: 26px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 13px; color: var(--ink-soft);
+  }
+  .footer .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink-mid); }
+
+  .grid { display: grid; gap: 20px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, 1fr); }
+  .card { background: var(--surface); border-radius: 8px; box-shadow: var(--card); padding: 22px 24px; }
+  .card .body { font-size: 16px; }
+  .num { font-family: var(--display); font-size: 40px; line-height: 1.05; font-weight: 500; }
+  .num small { font-family: var(--sans); font-size: 16px; color: var(--ink-mid); font-weight: 500; margin-left: 4px; }
+  .label { font-size: 14px; color: var(--ink-mid); margin-bottom: 6px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .b-ok { background: var(--ok-wash); color: #1f7a3a; }
+  .b-warn { background: var(--warn-wash); color: var(--warn-ink); }
+  .b-info { background: var(--info-wash); color: var(--info); }
+  .note {
+    background: var(--accent-wash); color: var(--accent-ink); border-radius: 8px;
+    padding: 14px 18px; font-size: 16px; line-height: 1.45;
+  }
+  .note.warn { background: var(--warn-wash); color: var(--warn-ink); }
+
+  table { border-collapse: collapse; width: 100%; font-size: 16px; }
+  th { text-align: left; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-mid); font-weight: 600; padding: 10px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--rule); }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.r, th.r { text-align: right; white-space: nowrap; }
+  .badge { white-space: nowrap; }
+  .tcard { background: var(--surface); border-radius: 8px; box-shadow: var(--card); overflow: hidden; }
+
+  /* Flow diagram */
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .node { background: var(--surface); box-shadow: var(--card); border-radius: 8px; padding: 14px 16px; flex: 1; }
+  .node .t { font-weight: 600; font-size: 16px; }
+  .node .s { font-size: 13.5px; color: var(--ink-mid); margin-top: 4px; line-height: 1.4; }
+  .node.chain { border-top: 3px solid var(--accent); }
+  .node.base { border-top: 3px solid var(--info); }
+  .arrow { width: 44px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--ink-soft); font-size: 24px; }
+  .step { display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; align-items: center; justify-content: center; margin-right: 6px; vertical-align: 1px; }
+
+  /* Title slide */
+  .title { background: var(--chrome); color: var(--chrome-ink); justify-content: center; }
+  .title h1 { font-size: 84px; color: #fff; max-width: 1000px; }
+  .title .lead { color: var(--chrome-mid); margin-top: 26px; font-size: 24px; }
+  .title .footer { color: var(--chrome-mid); }
+  .wordmark { display: inline-flex; align-items: center; gap: 16px; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 44px; color: #fff; }
+
+  .shot { border-radius: 8px; box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 6px 24px rgba(0,0,0,.10); overflow: hidden; background: #fff; }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+
+  ul.clean { list-style: none; margin: 0; padding: 0; }
+  ul.clean li { position: relative; padding-left: 22px; margin-bottom: 12px; font-size: 18px; line-height: 1.45; color: var(--ink-mid); }
+  ul.clean li::before { content: ''; position: absolute; left: 2px; top: 10px; width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+  ul.clean li b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- Inline symbol: CauceMark from frontend/src/ui/Logo.tsx -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="mark" viewBox="0 0 32 32">
+    <rect width="32" height="32" rx="8" fill="#2e6b55"/>
+    <g stroke="white" stroke-width="2.4" stroke-linecap="round" fill="none">
+      <path d="M6 9.5c6 0 8.5 6.5 14.5 6.5H26" opacity=".55"/>
+      <path d="M6 16h20"/>
+      <path d="M6 22.5c6 0 8.5-6.5 14.5-6.5H26" opacity=".55"/>
+    </g>
+  </symbol>
+</svg>
+
+<!-- 1. Title -->
+<section class="slide title">
+  <div class="wordmark"><svg width="56" height="56"><use href="#mark"/></svg>cauce</div>
+  <h1>AI agents pay for APIs on Base and settle in ADA on Cardano.</h1>
+  <p class="lead">Prepaid tabs, signed vouchers and a liquidity pool that fronts the payment. Cauce earns 1% on what flows through it.</p>
+  <div class="footer"><span>Cardano DevX Hackathon · December 2026</span><span>github.com/cauce-systems/cauce-cardano</span></div>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide">
+  <p class="kicker">The problem</p>
+  <h2>An AI agent can't pay for an API one call at a time.</h2>
+  <div class="grid g3" style="margin-top:8px">
+    <div class="card">
+      <h3>APIs now charge per call</h3>
+      <p class="body">Paid APIs that speak <b>x402</b> answer a request with a price, and take <b>USDC on Base</b>. No account, no API key, no monthly plan.</p>
+    </div>
+    <div class="card">
+      <h3>The agent holds ADA</h3>
+      <p class="body">An agent funded on Cardano has <b>no USDC on Base</b> to pay with, and nobody wants to hand an agent an open-ended wallet.</p>
+    </div>
+    <div class="card">
+      <h3>Calls are tiny</h3>
+      <p class="body">A Cardano output needs <b>about 1 ADA</b> to exist (the ledger's minimum UTxO). A 1% fee on a call, and often the call itself, is below that.</p>
+    </div>
+  </div>
+  <p class="lead" style="margin-top:36px">So today an agent either can't buy, or someone gives it a hot wallet on another chain and hopes.</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>2</span></div>
+</section>
+
+<!-- 3. Solution / how it works -->
+<section class="slide">
+  <p class="kicker">How it works</p>
+  <h2>The agent pays in ADA; a pool fronts the USDC.</h2>
+  <div class="flow">
+    <div class="node chain"><div class="t"><span class="step">1</span>Agent locks an order</div><div class="s">price + 1% pool fee + 1% Cauce fee, in ADA, with a deadline, in the <span class="mono">settlement</span> validator</div></div>
+    <div class="arrow">→</div>
+    <div class="node base"><div class="t"><span class="step">2</span>Relayer pays the API</div><div class="s">in USDC on Base, from the pool's balance outside Cardano</div></div>
+    <div class="arrow">→</div>
+    <div class="node chain"><div class="t"><span class="step">3</span>Relayer releases</div><div class="s">signs a <span class="mono">Release</span> carrying the Base tx hash, which anyone can look up</div></div>
+    <div class="arrow">→</div>
+    <div class="node chain"><div class="t"><span class="step">4</span>Pool is repaid</div><div class="s">the whole order goes to the <span class="mono">pool</span>: the price back, plus both fees</div></div>
+  </div>
+  <div class="grid g3" style="margin-top:28px">
+    <div class="card"><h3>If the purchase fails</h3><p class="body">The relayer <b>cancels</b>, or after the deadline <b>anyone</b> can refund. The money can only go back to the buyer.</p></div>
+    <div class="card"><h3>Investors fund the pool</h3><p class="body">They deposit ADA for <b>share tokens</b>. The 1% pool fee raises the value of each share; no new shares are minted for it.</p></div>
+    <div class="card"><h3>Rules live on-chain</h3><p class="body">Three Aiken validators, <span class="mono">settlement</span>, <span class="mono">pool</span> and <span class="mono">share</span>, plus a <b>Settings</b> UTxO with the fees and caps.</p></div>
+  </div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Spec: spec/settlement.md, spec/pool.md · 3</span></div>
+</section>
+
+<!-- 4. Tabs -->
+<section class="slide">
+  <p class="kicker">For many small calls</p>
+  <h2>A tab: prepay once, sign a voucher per call, settle in batches.</h2>
+  <div class="grid g2" style="grid-template-columns: 1.15fr 1fr; gap:28px">
+    <div>
+      <ul class="clean">
+        <li><b>Open.</b> The tab's owner prepays a balance for one API provider, plus a 3 ADA reserve that keeps the tab above the ledger minimum.</li>
+        <li><b>Call.</b> On every call the agent signs an <b>ed25519 voucher</b> for the cumulative amount owed. Off-chain: free and instant.</li>
+        <li><b>Claim.</b> The provider cashes the newest voucher. The validator checks the signature on-chain and pays <b>99%</b> of what is owed since the last claim; Cauce's <b>1%</b> stays in the tab.</li>
+        <li><b>Close.</b> After expiry anyone can close: the owner gets back what was not claimed, and Cauce's accrued 1% goes to the pool, held for the treasury.</li>
+      </ul>
+    </div>
+    <div class="card" style="align-self:start">
+      <div class="label">Example from docs/how-it-works.md</div>
+      <table style="font-size:15px">
+        <tr><td>Tab opened</td><td class="r">50 ADA, 7 days</td></tr>
+        <tr><td>Vouchers signed</td><td class="r">0.3, 0.6, … ADA owed</td></tr>
+        <tr><td>Provider claims when owed reaches</td><td class="r"><b>5 ADA</b></td></tr>
+        <tr><td>Provider receives</td><td class="r"><b>4.95 ADA</b></td></tr>
+        <tr><td>Cauce's fee, recorded in the tab</td><td class="r"><b>0.05 ADA</b></td></tr>
+      </table>
+      <p class="small" style="margin-top:12px">An old voucher is worth less than the last claim, so it can't be cashed twice.</p>
+    </div>
+  </div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>4</span></div>
+</section>
+
+<!-- 5. Business model: who pays what -->
+<section class="slide">
+  <p class="kicker">How Cauce makes money</p>
+  <h2>1% to Cauce on every order and every tab claim.</h2>
+  <div class="tcard">
+    <table>
+      <tr><th>Flow</th><th>Who pays</th><th class="r">Pool fee (investors)</th><th class="r">Cauce fee (treasury)</th><th>Example</th></tr>
+      <tr><td><b>Order</b> (one purchase)</td><td>The agent, on top of the price</td><td class="r"><b>1%</b> of price</td><td class="r"><b>1%</b> of price</td><td>10 ADA order: agent locks at least 10.2 ADA; 0.1 to investors, 0.1 to Cauce</td></tr>
+      <tr><td><b>Tab claim</b> (many calls)</td><td>Taken from the provider's payout</td><td class="r">none</td><td class="r"><b>1%</b> of each claim</td><td>5 ADA claim: provider gets 4.95, Cauce 0.05</td></tr>
+      <tr><td><b>Tab close</b></td><td>The tab owner, only if fees are small</td><td class="r">top-up, at most 1.5 ADA per tab</td><td class="r">exactly the fees accrued</td><td>Fees below 1.5 ADA are topped up so the pool's output can exist</td></tr>
+    </table>
+  </div>
+  <div class="grid g3" style="margin-top:24px">
+    <div class="card"><div class="label">Cauce's revenue</div><div class="num">1%<small>of order volume + tab claims</small></div></div>
+    <div class="card"><div class="label">Investors' revenue</div><div class="num">1%<small>of order volume</small></div></div>
+    <div class="card"><div class="label">Ceiling on any fee</div><div class="num">3%<small>hard-coded in the validators</small></div></div>
+  </div>
+  <p class="small" style="margin-top:18px">Fees round up to the lovelace: <span class="mono">fee(x, bps) = ceil(x · bps / 10,000)</span>. Launch values: <span class="mono">pool_fee_bps = 100</span>, <span class="mono">cauce_fee_bps = 100</span>, read from the Settings UTxO.</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Settings, Release, Claim, Close · 5</span></div>
+</section>
+
+<!-- 6. Batching and caps -->
+<section class="slide">
+  <p class="kicker">Making 1% work on small payments</p>
+  <h2>No 1% fee ever travels on its own.</h2>
+  <p class="lead" style="margin-bottom:26px">1% of a small purchase is below the ledger's minimum UTxO (about 1 ADA), so it could never be its own output. Cauce batches fees instead of charging per output.</p>
+  <div class="grid g3">
+    <div class="card"><h3>Orders</h3><p class="body">The whole order goes to the pool in one output, tagged with <b>how much of it is Cauce's</b>. The pool holds that apart from the investors' value.</p></div>
+    <div class="card"><h3>Tabs</h3><p class="body">The gateway claims once <b>5 ADA</b> is owed, or an hour before expiry. Cauce's 1% stays in the tab and leaves in <b>one output at close</b>.</p></div>
+    <div class="card"><h3>Treasury</h3><p class="body">The pool pays Cauce all it holds at once, only when it reaches <b>10 ADA</b>: one sweep per 1,000 ADA of orders. Anyone can trigger it; it can only go to the treasury.</p></div>
+  </div>
+  <div class="tcard" style="margin-top:24px">
+    <table>
+      <tr><th>Settings (launch values, #12)</th><th class="r">Value</th><th>What it bounds</th></tr>
+      <tr><td><span class="mono">max_order_price</span></td><td class="r"><b>50 ADA</b></td><td>The largest single order the relayer fronts</td></tr>
+      <tr><td><span class="mono">outside_cap</span></td><td class="r"><b>1,000 ADA</b></td><td>Pool money outside Cardano (the relayer's Base balance) at any time</td></tr>
+      <tr><td>Changing a fee or cap</td><td class="r"><b>1-hour delay</b></td><td>Propose, wait, apply. Above 3% needs a new contract version</td></tr>
+    </table>
+  </div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Claim batching · spec/pool.md › PayTreasury · 6</span></div>
+</section>
+
+<!-- 7. Yield scenario -->
+<section class="slide">
+  <p class="kicker">Investor yield: a scenario, not a forecast</p>
+  <h2>Yield follows order volume, and the cap bounds volume.</h2>
+  <div class="grid" style="grid-template-columns: 1.35fr 1fr; gap:28px">
+    <div>
+      <div class="tcard">
+        <table>
+          <tr><th>Monthly order volume <span style="color:var(--warn-ink)">(assumed)</span></th><th class="r">Low</th><th class="r">Mid</th><th class="r">High</th></tr>
+          <tr><td>Orders paid through the pool</td><td class="r">1,000 ADA</td><td class="r">5,000 ADA</td><td class="r">20,000 ADA</td></tr>
+          <tr><td>Pool fee to investors (1%)</td><td class="r">10 ADA</td><td class="r">50 ADA</td><td class="r">200 ADA</td></tr>
+          <tr><td>Cauce fee from orders (1%)</td><td class="r">10 ADA</td><td class="r">50 ADA</td><td class="r">200 ADA</td></tr>
+          <tr><td><b>Investor yield, per year</b><br><span class="small">on a 10,000 ADA pool, simple</span></td><td class="r"><b>1.2%</b></td><td class="r"><b>6%</b></td><td class="r"><b>24%</b></td></tr>
+          <tr><td>Times the 1,000 ADA outside balance must turn over per month</td><td class="r">1</td><td class="r">5</td><td class="r">20</td></tr>
+        </table>
+      </div>
+      <p class="small" style="margin-top:12px">Yield per year = 12 × volume × 1% ÷ pool value. Tab claims add 1% to Cauce on top and nothing to investors (except close top-ups), so they are left out.</p>
+    </div>
+    <div>
+      <div class="note warn" style="margin-bottom:14px"><b>Assumptions.</b> Volume and the 10,000 ADA pool size are illustrative, not measured: nothing is deployed yet. No losses on Base, no ADA/USD moves, Cardano transaction fees not counted, no compounding.</div>
+      <div class="note"><b>What the spec fixes.</b> 1% pool fee, 1,000 ADA <span class="mono">outside_cap</span>, 50 ADA <span class="mono">max_order_price</span>. Only money outside Cardano pays orders, so at most 1,000 ADA (20 maximum-size orders) is in flight at once. ADA in the pool beyond the cap and a redemption buffer earns nothing and dilutes the yield.</div>
+    </div>
+  </div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/pool.md › Share math · 7</span></div>
+</section>
+
+<!-- 8. Demo -->
+<section class="slide">
+  <p class="kicker">Demo · runs today with <span class="mono" style="text-transform:none">just frontend</span></p>
+  <h2 style="margin-bottom:20px">The dashboard investors and providers use.</h2>
+  <div class="grid g2" style="gap:24px">
+    <div>
+      <div class="shot" style="height:300px"><img src="img/pool.png" alt="Pool screen"></div>
+      <h3 style="margin-top:14px">Pool <span class="mono" style="font-weight:400;color:var(--ink-mid)">#/pool</span></h3>
+      <p class="small">Share value, money on and outside Cardano, deposit and redeem with a CIP-30 wallet.</p>
+    </div>
+    <div>
+      <div class="shot" style="height:300px"><img src="img/providers.png" alt="API providers screen"></div>
+      <h3 style="margin-top:14px">API providers <span class="mono" style="font-weight:400;color:var(--ink-mid)">#/providers</span></h3>
+      <p class="small">Paid calls, earned, claimed after Cauce's fee, and what is unclaimed per provider.</p>
+    </div>
+  </div>
+  <div class="note warn" style="margin-top:16px;font-size:15px"><b>Sample data.</b> Both screens run behind an adapter on simulated figures (they say so on screen; the 15,000 ADA cap shown is sample data, not the 1,000 ADA launch value). The chain adapters come after the validators are deployed (#44, #46).</div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Demo video: #27 · 8</span></div>
+</section>
+
+<!-- 9. Why Cardano -->
+<section class="slide">
+  <p class="kicker">Why Cardano</p>
+  <h2>The guarantees are validator rules.</h2>
+  <div class="grid g2" style="gap:20px">
+    <div class="card"><h3>Refunds need nobody's goodwill</h3><p class="body">After the deadline anyone can refund, and the money can only go to the buyer in the datum. Every payout goes to an address fixed by the datum or a parameter.</p></div>
+    <div class="card"><h3>Each payment is its own UTxO</h3><p class="body">Orders and tabs settle independently. Tab claims never touch the pool UTxO, so they don't queue behind deposits.</p></div>
+    <div class="card"><h3>Vouchers are checked on-chain</h3><p class="body">An ed25519 signature over a fixed byte layout, verified in Aiken. Calls cost nothing on-chain until the provider claims.</p></div>
+    <div class="card"><h3>Spending and fees are capped by scripts</h3><p class="body">The agent pays from a smart wallet with a lovelace cap (#14). Fees come from Settings with a 3% ceiling and an apply delay.</p></div>
+  </div>
+  <p class="small" style="margin-top:18px">These are properties of the design in <span class="mono">spec/</span>; the validators that enforce them are still being written (#9, #10, #11, #14).</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>9</span></div>
+</section>
+
+<!-- 10. Risks -->
+<section class="slide">
+  <p class="kicker">Risks, stated in the spec</p>
+  <h2>What we trust, and who bears it.</h2>
+  <div class="tcard">
+    <table style="font-size:15.5px">
+      <tr><th>Risk</th><th>Who bears it</th><th>What limits it</th></tr>
+      <tr><td>The relayer reports a Base payment it never made</td><td>Agent</td><td>Public Base tx hash in every release; 50 ADA <span class="mono">max_order_price</span>. An oracle or light client is future work</td></tr>
+      <tr><td>The relayer's key is stolen</td><td>Investors</td><td>One transaction moves at most the cap minus what is outside; over many it can drain the pool (accepted for the MVP)</td></tr>
+      <tr><td>ADA/USD moves while money sits on Base</td><td>Investors</td><td>1,000 ADA <span class="mono">outside_cap</span>, frequent reports</td></tr>
+      <tr><td>The relayer pays but releases after the deadline</td><td>Pool</td><td>The relayer skips orders near their deadline</td></tr>
+      <tr><td>Fees are raised in Settings</td><td>Agents</td><td>3% ceiling per fee, 1-hour apply delay</td></tr>
+      <tr><td>One pool UTxO: deposits and sweeps queue</td><td>Investors (wait)</td><td>One write per block measured (#11); orders and claims land as separate UTxOs</td></tr>
+      <tr><td>Demand: agents and x402 APIs adopt slowly</td><td>Cauce, investors</td><td>Yield and revenue scale with volume; nothing is earned without it</td></tr>
+    </table>
+  </div>
+  <p class="small" style="margin-top:14px">In the demo there is no real bridge: the relayer's Base balance is faucet USDC on Base Sepolia, recorded by the pool as bookkeeping.</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>docs/how-it-works.md › What we trust · 10</span></div>
+</section>
+
+<!-- 11. Status and roadmap -->
+<section class="slide">
+  <p class="kicker">Status on Dec 10, 2026 · work in progress</p>
+  <h2>Specified and on screen; the validators come next.</h2>
+  <div class="grid g2" style="gap:24px">
+    <div class="tcard">
+      <table style="font-size:15px">
+        <tr><th>Works today</th><th></th></tr>
+        <tr><td>Protocol spec for <span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span> (v2.1)</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Validator skeletons with final types; blueprint <span class="mono">plutus.json</span>. Every path fails on purpose until implemented</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Settings instance: deploy and read back; <span class="mono">settlement</span> checks it (not on preprod yet)</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Off-chain library bound to the blueprint</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Dashboard: Pool and API providers, <span class="mono">just frontend</span></td><td><span class="badge b-info">Sample data</span></td></tr>
+        <tr><td>CI: <span class="mono">just build</span> and <span class="mono">just test</span> on every PR</td><td><span class="badge b-ok">Done</span></td></tr>
+      </table>
+    </div>
+    <div class="tcard">
+      <table style="font-size:15px">
+        <tr><th>Pending</th><th class="r">Issue</th></tr>
+        <tr><td><span class="mono">settlement</span>: orders, then tabs</td><td class="r">#9, #10</td></tr>
+        <tr><td><span class="mono">pool</span> and <span class="mono">share</span></td><td class="r">#11</td></tr>
+        <tr><td>Aiken tests for every path; devnet end-to-end</td><td class="r">#13, #15</td></tr>
+        <tr><td>Agent mandate wallet</td><td class="r">#14</td></tr>
+        <tr><td>Deploy on preprod</td><td class="r">#16</td></tr>
+        <tr><td>Relayer on Base; test x402 API</td><td class="r">#17, #18</td></tr>
+        <tr><td>Off-chain transactions; API gateway</td><td class="r">#20, #21</td></tr>
+        <tr><td>MCP server so Claude can search, quote and buy</td><td class="r">#19</td></tr>
+      </table>
+    </div>
+  </div>
+  <p class="small" style="margin-top:16px"><b>After the hackathon:</b> an oracle or Base light client instead of the trusted relayer report, a real bridge, a rate limit on write-downs, stablecoin support (a new contract version).</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>README › What works today · 11</span></div>
+</section>
+
+<!-- 12. Team and next steps -->
+<section class="slide">
+  <p class="kicker">Team and next steps</p>
+  <h2>Three people, one protocol.</h2>
+  <div class="grid g3">
+    <div class="card"><h3>Julián Ariel Martínez</h3><p class="small mono">github.com/julianariel</p><p class="body" style="margin-top:10px">Validators and spec</p></div>
+    <div class="card"><h3>Martin Lecam</h3><p class="small mono">github.com/MartinLecam</p><p class="body" style="margin-top:10px">Off-chain transactions, relayer, gateway, MCP server</p></div>
+    <div class="card"><h3>Sebastián Rosenberg</h3><p class="small mono">github.com/sebastrosen</p><p class="body" style="margin-top:10px">Dashboard, README, demo, pitch</p></div>
+  </div>
+  <div class="grid g2" style="margin-top:28px; gap:28px">
+    <ul class="clean">
+      <li><b>Next:</b> the three validators, their Aiken tests, and a preprod deployment.</li>
+      <li><b>Then:</b> the relayer paying a test x402 API on Base Sepolia, and the gateway charging through a tab, end to end.</li>
+    </ul>
+    <ul class="clean">
+      <li><b>Try it:</b> <span class="mono">just build</span>, <span class="mono">just test</span>, <span class="mono">just frontend</span>.</li>
+      <li><b>Read it:</b> <span class="mono">spec/</span> for every rule, <span class="mono">docs/how-it-works.md</span> for the tour.</li>
+    </ul>
+  </div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>github.com/cauce-systems/cauce-cardano · 12</span></div>
+</section>
+
+</body>
+</html>
