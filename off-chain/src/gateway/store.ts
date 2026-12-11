@@ -22,6 +22,20 @@ export type TabRecord = {
   updatedAt: number;
 };
 
+/** One call the gateway served and was paid for. Kept so a dashboard can show paid calls (#46). */
+export type CallRecord = {
+  /** Row id: unique and growing. */
+  id: number;
+  tabId: string;
+  route: string;
+  /** The path called, as `publicResource` shows it: its first segment, no query (the rest may carry the caller's data). */
+  resource: string;
+  priceLovelace: bigint;
+  /** The newest voucher the tab had when the call was served (cumulative). */
+  voucherAmount: bigint;
+  at: number;
+};
+
 export interface TabStore {
   get(tabId: string): TabRecord | undefined;
   all(): TabRecord[];
@@ -29,8 +43,32 @@ export interface TabStore {
   keepVoucher(tabId: string, amount: bigint, signature: string, now: number): TabRecord;
   /** Add `delta` (may be negative, to give back a call that failed upstream) to `served`. */
   addServed(tabId: string, delta: bigint, now: number): TabRecord;
+  /** Remember a call that was served and charged. */
+  addCall(call: Omit<CallRecord, "id">): CallRecord;
+  /** A route's calls, newest first, at most `limit`. */
+  recentCalls(route: string, limit: number): CallRecord[];
+  /** How many calls a route served, all time. */
+  callCount(route: string): number;
+  /** A route's calls since `since` (POSIX ms), counted per hour; only hours with calls. */
+  callsPerHour(route: string, since: number): { hour: number; calls: number }[];
+  /** The route each tab was last called through. */
+  tabRoutes(): Map<string, string>;
   close(): void;
 }
+
+type CallRow = { id: number; tab_id: string; route: string; resource: string; price: string; voucher_amount: string; at: number };
+
+const toCall = (r: CallRow): CallRecord => ({
+  id: r.id,
+  tabId: r.tab_id,
+  route: r.route,
+  resource: r.resource,
+  priceLovelace: BigInt(r.price),
+  voucherAmount: BigInt(r.voucher_amount),
+  at: r.at,
+});
+
+const HOUR_MS = 3_600_000;
 
 type Row = { tab_id: string; voucher_amount: string; signature: string; served: string; updated_at: number };
 
@@ -55,7 +93,17 @@ export class SqliteTabStore implements TabStore {
         signature      TEXT NOT NULL,
         served         TEXT NOT NULL,
         updated_at     INTEGER NOT NULL
-      )
+      );
+      CREATE TABLE IF NOT EXISTS calls (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        tab_id         TEXT NOT NULL,
+        route          TEXT NOT NULL,
+        resource       TEXT NOT NULL,
+        price          TEXT NOT NULL,
+        voucher_amount TEXT NOT NULL,
+        at             INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS calls_by_route ON calls (route, at);
     `);
   }
 
@@ -89,6 +137,36 @@ export class SqliteTabStore implements TabStore {
     if (served < 0n || served > current.voucherAmount) throw new Error("Served would leave the range [0, voucher]");
     this.db.prepare("UPDATE tabs SET served = ?, updated_at = ? WHERE tab_id = ?").run(served.toString(), now, tabId);
     return this.get(tabId)!;
+  }
+
+  addCall(call: Omit<CallRecord, "id">): CallRecord {
+    const { lastInsertRowid } = this.db
+      .prepare("INSERT INTO calls (tab_id, route, resource, price, voucher_amount, at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(call.tabId, call.route, call.resource, call.priceLovelace.toString(), call.voucherAmount.toString(), call.at);
+    return { id: Number(lastInsertRowid), ...call };
+  }
+
+  recentCalls(route: string, limit: number): CallRecord[] {
+    const rows = this.db.prepare("SELECT * FROM calls WHERE route = ? ORDER BY at DESC, id DESC LIMIT ?").all(route, limit) as CallRow[];
+    return rows.map(toCall);
+  }
+
+  callCount(route: string): number {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM calls WHERE route = ?").get(route) as { n: number }).n);
+  }
+
+  callsPerHour(route: string, since: number): { hour: number; calls: number }[] {
+    const rows = this.db
+      .prepare(`SELECT (at / ${HOUR_MS}) * ${HOUR_MS} AS hour, COUNT(*) AS calls FROM calls WHERE route = ? AND at >= ? GROUP BY hour ORDER BY hour`)
+      .all(route, since) as { hour: number; calls: number }[];
+    return rows.map((r) => ({ hour: Number(r.hour), calls: Number(r.calls) }));
+  }
+
+  tabRoutes(): Map<string, string> {
+    const rows = this.db
+      .prepare("SELECT tab_id, route FROM calls WHERE id IN (SELECT MAX(id) FROM calls GROUP BY tab_id)")
+      .all() as { tab_id: string; route: string }[];
+    return new Map(rows.map((r) => [r.tab_id, r.route]));
   }
 
   close(): void {

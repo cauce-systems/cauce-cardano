@@ -51,4 +51,23 @@ describe("tab store", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("keeps paid calls: newest first per route, counted per hour, and the route each tab was last called through", () => {
+    const s = new SqliteTabStore(":memory:");
+    const HOUR = 3_600_000;
+    const call = (route: string, at: number, tabId = TAB) =>
+      s.addCall({ tabId, route, resource: "/a", priceLovelace: 1n, voucherAmount: BigInt(at), at });
+    call("weather", 10 * HOUR + 5);
+    call("weather", 10 * HOUR + 9);
+    call("weather", 12 * HOUR);
+    call("llm", 12 * HOUR, "ef".repeat(32) + "#1");
+    expect(s.recentCalls("weather", 2).map((c) => c.at)).toEqual([12 * HOUR, 10 * HOUR + 9]);
+    expect(s.callCount("weather")).toBe(3);
+    expect(s.callCount("nope")).toBe(0);
+    expect(s.callsPerHour("weather", 10 * HOUR + 6)).toEqual([
+      { hour: 10 * HOUR, calls: 1 },
+      { hour: 12 * HOUR, calls: 1 },
+    ]);
+    expect(s.tabRoutes()).toEqual(new Map([[TAB, "weather"], ["ef".repeat(32) + "#1", "llm"]]));
+  });
 });

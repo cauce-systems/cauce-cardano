@@ -74,5 +74,11 @@ stack: _install
 stack-smoke: _install
     npx tsx src/stack/cli.ts smoke
 
+# A gateway with paid calls, a claim and an unclaimed balance on the devnet ../.env
+# names, for the dashboard's providers screen (#46). Publishes GATEWAY_URL in
+# ../.env while it runs. Not part of build or test.
+gateway-devnet: _install
+    npx tsx src/gateway/devnet-demo.ts
+
 clean:
     @rm -rf node_modules dist

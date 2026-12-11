@@ -8,6 +8,7 @@
 //                     "priceLovelace": "1000000", "payee": "addr..." }]
 //   MNEMONIC          the wallet that pays the fee of each claim (off-chain/.env.local)
 //   GATEWAY_DB        (default ./gateway.db)   PORT (default 4040)   CLAIM_SECONDS (default 60)
+//   PUBLIC_URL        what to publish as GATEWAY_URL in ../.env (default http://localhost:PORT)
 
 import { readFileSync } from "node:fs";
 
@@ -15,6 +16,7 @@ import { serve } from "@hono/node-server";
 
 import { createWalletFromEnv, loadEnv } from "../node.js";
 import { cauceDeployment } from "../pool.js";
+import { publishGatewayUrlWhileRunning } from "./publish-env.js";
 import { SqliteTabStore } from "./store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "./wire.js";
 
@@ -50,8 +52,8 @@ const gateway = wireGateway({
 
 const port = Number(process.env.PORT ?? 4040);
 serve({ fetch: createGatewayApp(gateway).fetch, port }, () => log(`[gateway] listening on :${port}, ${routes.length} route(s)`));
+// For the dashboard (golden rule 3). Set PUBLIC_URL when it reaches the gateway at another address.
 const stop = new AbortController();
-process.on("SIGINT", () => stop.abort());
-process.on("SIGTERM", () => stop.abort());
+publishGatewayUrlWhileRunning(process.env.PUBLIC_URL ?? `http://localhost:${port}`, () => stop.abort());
 await runClaimLoop(gateway, Number(process.env.CLAIM_SECONDS ?? 60) * 1000, stop.signal, log);
 process.exit(0);
