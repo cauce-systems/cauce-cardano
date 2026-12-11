@@ -44,3 +44,6 @@ on-chain/plutus.json
 
 # Agent worktrees (Claude Code)
 .claude/worktrees/
+
+# Relayer runtime state
+off-chain/relayer-ledger.json
