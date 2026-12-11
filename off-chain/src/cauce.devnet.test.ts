@@ -224,7 +224,7 @@ describe.runIf(onDevnet).sequential("settlement and pool builders on the devnet"
     const earned = await releaseOrder({ chain, deployment, relayer, order: bigLock.order, baseTxHash: randomBytes(32).toString("hex") });
     report("release, earning 10 points", earned);
     expect(await balanceOf(provider, ownerAddress, unit)).toBe(10n);
-    const board = await fetchPointsLeaderboard(provider, deployment);
+    const board = await fetchPointsLeaderboard({ kind: "yaci", url: indexerUrl }, deployment);
     expect(board).toEqual([{ rank: 1, address: ownerAddress, points: 10n }]);
 
     // Spend: a 5 ADA order holding the 10 points pays no Cauce fee (0.05 ADA, capped at the fee).
@@ -242,7 +242,7 @@ describe.runIf(onDevnet).sequential("settlement and pool builders on the devnet"
     expect(lovelaceOf(payout!.utxo)).toBe(lovelace);
     expect(payout!.utxo.output.amount.some((a) => a.unit === unit)).toBe(false);
     // Burned: nobody holds points any more.
-    expect(await fetchPointsLeaderboard(provider, deployment)).toEqual([]);
+    expect(await fetchPointsLeaderboard({ kind: "yaci", url: indexerUrl }, deployment)).toEqual([]);
   }, 300_000);
 
   it("only the relayer can release: the buyer's own release fails on-chain", async () => {

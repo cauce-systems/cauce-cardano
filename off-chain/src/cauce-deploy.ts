@@ -11,7 +11,7 @@ import {
 
 import { inlineOnly, type TxStats } from "./mandate-wallet-deploy.js";
 import { lovelaceOf, type OrderDatum } from "./mandate-wallet.js";
-import type { ChainProvider } from "./node.js";
+import type { ChainProvider, ProviderConfig } from "./node.js";
 import {
   type CauceDeployment,
   type CauceParams,
@@ -155,11 +155,33 @@ export async function fetchSettlement(provider: ChainProvider, deployment: Cauce
 }
 
 /**
- * The points leaderboard (#30): who holds the most points now. Points waiting
- * inside orders at the settlement address are left out.
+ * The points leaderboard (#30): who holds the most points now, read from the
+ * indexer's `assets/{unit}/addresses`. Points waiting inside orders at the
+ * settlement address are left out.
+ *
+ * Reads the endpoint itself rather than through MeshJS: Yaci Store numbers
+ * its pages from 0 and Blockfrost from 1, and MeshJS' YaciProvider asks for
+ * page 1 first, so it never sees the first page on a devnet.
  */
-export async function fetchPointsLeaderboard(provider: ChainProvider, deployment: CauceDeployment): Promise<LeaderboardEntry[]> {
-  const holders = await provider.fetchAssetAddresses(pointsUnit(deployment.settlementHash));
+export async function fetchPointsLeaderboard(
+  source: ProviderConfig,
+  deployment: CauceDeployment,
+  fetchFn: typeof fetch = fetch,
+): Promise<LeaderboardEntry[]> {
+  const unit = pointsUnit(deployment.settlementHash);
+  const base = source.url.replace(/\/$/, "");
+  const first = source.kind === "yaci" ? 0 : 1;
+  const count = 100;
+  const holders: { address: string; quantity: string }[] = [];
+  for (let page = first; page < first + 100; page++) {
+    const res = await fetchFn(`${base}/assets/${unit}/addresses?page=${page}&count=${count}`);
+    // An asset nobody minted yet.
+    if (res.status === 404) break;
+    if (!res.ok) throw new Error(`Reading the points' holders failed: HTTP ${res.status}`);
+    const body = (await res.json()) as { address: string; quantity: string }[];
+    holders.push(...body);
+    if (body.length < count) break;
+  }
   return rankHolders(holders, [deployment.settlementAddress]);
 }
 

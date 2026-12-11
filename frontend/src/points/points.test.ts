@@ -30,7 +30,7 @@ describe("points leaderboard (#30)", () => {
     ]);
   });
 
-  it("reads holders from a devnet or Blockfrost, page by page, with the key only for Blockfrost", async () => {
+  it("reads holders from Blockfrost (pages from 1) or a devnet (pages from 0), with the key only for Blockfrost", async () => {
     const page1 = Array.from({ length: 100 }, (_, i) => ({ address: `addr_${String(i).padStart(3, "0")}`, quantity: "1" }));
     const f = vi
       .fn()
@@ -51,7 +51,7 @@ describe("points leaderboard (#30)", () => {
 
     const devnet = vi.fn().mockResolvedValue(answer(200, []));
     await createChainPoints({ provider: { kind: "devnet", url: "http://localhost:8080/api/v1/" }, policyId: POLICY, fetch: devnet }).getLeaderboard();
-    expect(devnet.mock.calls[0]).toEqual([`http://localhost:8080/api/v1/assets/${UNIT}/addresses?page=1&count=100`, { headers: {} }]);
+    expect(devnet.mock.calls[0]).toEqual([`http://localhost:8080/api/v1/assets/${UNIT}/addresses?page=0&count=100`, { headers: {} }]);
   });
 
   it("reads Koios' asset_addresses, and an asset nobody minted yet is an empty board", async () => {
