@@ -153,18 +153,18 @@ every validator path (#13):
 | Aiken tests for every validator path | Done. `aiken check` runs in `just test`: 231 tests (226 unit, 5 property), all pass | #13 (PRs #54, #55, #56) |
 | Off-chain library bound to the blueprint by validator title, with transaction builders for every validator path | Done. Chain provider from `.env`: Yaci DevKit, or Demeter on preprod | #20 (PR #62), `off-chain/src/` |
 | Agent mandate wallet (ContractsLibrary smart wallet): lovelace caps and a script allow-list | Done | #14 (PR #57) |
-| Devnet end-to-end tests: lock, release, refund, tab claim and close, deposit, rebalance, redeem | Done on a devnet. They run in `just test` (devnet stage) when `yaci-devkit` is installed and skip otherwise, as in CI. The relayer and MCP suites also need `EVM_KEY_FILE` (a funded Base Sepolia key) and skip without it. On Apple Silicon without Rosetta, five of them fail until PR #66 merges (see [Prerequisites](#prerequisites)) | #15 (issue open) |
+| Devnet end-to-end tests: lock, release, refund, tab claim and close, deposit, rebalance, redeem | Done on a devnet. They run in `just test` (devnet stage) when `yaci-devkit` is installed and skip otherwise, as in CI. The relayer suites and the MCP buy suite (`mcp.devnet`) also need `EVM_KEY_FILE` (a funded Base Sepolia key) and skip without it. On Apple Silicon without Rosetta, five of them fail until PR #66 merges (see [Prerequisites](#prerequisites)) | #15 (issue open; PR #76 open) |
 | Test bench: a local page that runs every transaction by hand, on a devnet or preprod (`just -f off-chain/Justfile bench`) | Done | #60 (PR #63) |
 | Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Runs on **sample data** behind an adapter; the preprod adapter is pending | #23, #44 |
 | Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Runs on **sample data** behind an adapter; the real adapter is pending | #24, #46 |
 | `just frontend` starts the dashboard with one command | Done | #25 |
 | CI: `just build` and `just test` on every pull request | Done | `.github/workflows/` |
-| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
+| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim`, and `pool` on `Rebalance` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
 | Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 (PR #73) |
 | Test x402 API on Base Sepolia (our own seller) and the payer helper | Done | #18 (PR #61) |
 | Relayer: pays orders on Base Sepolia, releases them on Cardano, cancels failed ones, and keeps the pool's books (fund, collect) | Merged, issue open. Runs on a devnet with real Base Sepolia payments; not run on preprod yet | #17 (PRs #64, #72) |
 | API gateway that charges through the tab and claims vouchers in batches | Merged, issue open. Runs on a devnet; not run on preprod yet | #21 (PR #70) |
-| MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Merged, issue open. Runs on a devnet over HTTP; not run on preprod yet, and no USDCx (#6) | #19 (PRs #69, #74) |
+| MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Merged, issue open. Runs on a devnet over HTTP; not run on preprod yet. ADA only on Cardano, by design (#6, D-11) | #19 (PRs #69, #74) |
 | One command starts the whole stack on a devnet (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, devnet only. Not part of `just test` | PR #75, #22 (issue open) |
 
 ## Run it
@@ -185,8 +185,8 @@ passes. On Apple Silicon without Rosetta it runs Yaci's built-in node
 (`NODEMODE=yano-only`) automatically. On that node, five tests in
 `off-chain/src/cauce.devnet.test.ts` (the release, the refund, the tab claim
 and close, and two pool tests) fail with `TimeTranslationPastHorizon`, so the
-devnet stage of `just test` fails there until PR #66 merges. With Rosetta, or
-on Linux, Yaci runs the real Cardano node and they pass.
+devnet stage of `just test` fails there until PR #66 merges. With Rosetta, Yaci
+runs the real Cardano node and they pass.
 
 ### Quick start
 
@@ -386,9 +386,9 @@ In use today:
 | [Vite](https://vite.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) | see `frontend/package.json` | Dashboard |
 | [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons, `clsx`, `tailwind-merge`, Fontsource (Instrument Sans, Newsreader) | see `frontend/package.json` | Dashboard components and fonts |
 | [Vitest](https://vitest.dev) | see `package.json` files | Off-chain and dashboard tests |
-| [x402](https://github.com/coinbase/x402) `@x402/core`, `@x402/fetch`, `@x402/evm`, `@x402/express`, and [viem](https://viem.sh), [Express](https://expressjs.com) | 2.33.0, viem 2.58.11, Express 5.3.0 | Our x402 seller and the payer helper on Base Sepolia (`off-chain/src/base/`); the relayer pays with them |
+| [x402](https://github.com/coinbase/x402) `@x402/core`, `@x402/fetch`, `@x402/evm`, `@x402/express`, and [viem](https://viem.sh), [Express](https://expressjs.com) | 2.33.0, viem 2.58.11, Express 5.3.0 | Our x402 seller and the payer helper on Base Sepolia (`off-chain/src/base/`); the relayer pays with them, and Express serves the relayer's HTTP API |
 | The public x402 facilitator (`x402.org/facilitator`) | — | Settles the relayer's x402 payments on Base Sepolia |
-| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) `@modelcontextprotocol/server` (and `@modelcontextprotocol/client` in tests), [Zod](https://zod.dev) | 2.4.0, Zod 4.6.7 | MCP server over HTTP (`off-chain/src/mcp/`) |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) `@modelcontextprotocol/server` (and `@modelcontextprotocol/client` in tests and `stack-smoke`), [Zod](https://zod.dev) | 2.4.0, Zod 4.6.7 | MCP server over HTTP (`off-chain/src/mcp/`) |
 | [Hono](https://hono.dev) and `@hono/node-server` | 4.13.16, 1.19.19 | HTTP for the MCP server, the gateway and the stack runner |
 | Node's built-in `node:sqlite` | Node 24 | The gateway's voucher store (`gateway.db`) |
 
@@ -487,7 +487,8 @@ the hackathon:
   (`off-chain/src/gateway/`), the MCP server (`off-chain/src/mcp/`), the
   stack runner (`off-chain/src/stack/`) and the test bench
   (`off-chain/bench/`).
-- The off-chain devnet end-to-end tests (`off-chain/src/**/*.devnet.test.ts`).
+- The off-chain devnet end-to-end tests (`off-chain/src/**/*.devnet.test.ts`,
+  `off-chain/bench/bench.devnet.test.ts`).
 - The `frontend/` dashboard: design system, Overview, Pool and API providers
   screens, their data adapters and sample data, and the CIP-30 wallet
   connection.

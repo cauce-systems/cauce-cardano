@@ -12,7 +12,7 @@ from your working copy, and report each item as pass or fail with the evidence.
 
 ```bash
 git clone git@github.com:cauce-systems/cauce-cardano.git /tmp/cauce-freeze
-cd /tmp/cauce-freeze && cp frontend/.env.example frontend/.env.local   # then add a preprod Blockfrost key
+cd /tmp/cauce-freeze && cp frontend/.env.example frontend/.env.local   # optional: a preprod Blockfrost key (Koios needs none)
 just build
 just test          # must include devnet e2e and our validator tests
 just frontend      # must start with this one command
@@ -27,8 +27,9 @@ just frontend      # must start with this one command
 - [ ] Validators are on preprod. The README lists every script address and
       policy ID, and each one resolves on a preprod explorer.
 - [ ] `just frontend` starts from the clean clone, using `frontend/.env.example`
-      (copied to `frontend/.env.local`) and an external provider key. The root
-      `.env` is committed, so it needs no copy.
+      (copied to `frontend/.env.local`) and an external provider: Koios with no
+      key, or Blockfrost with one. The root `.env` is committed, so it needs
+      no copy.
 - [ ] The README has the team, the overview, how to run it, the third-party
       SDKs, and what was built during the hackathon.
 - [ ] No secrets in the tree:
