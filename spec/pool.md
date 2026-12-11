@@ -436,6 +436,9 @@ than the fair share, never pays more than the fair value, and never lowers
   `share_policy_test.ak` (the `share` policy) and `share_math_test.ak`
   (property tests for INV-P3, INV-P4, INV-P5, using `aiken-lang/fuzz`
   v2.2.0, a test-only dependency).
-- Transactions: `off-chain/` (MeshJS), B-04 (#20).
+- Transactions: `off-chain/` (MeshJS), B-04 (#20). `off-chain/src/pool.ts`
+  builds the scripts in order (`share`, `pool`, then `settlement`), reads
+  and checks the pool UTxO, and builds launch, deposit, redeem, rebalance
+  and pay treasury. `off-chain/src/cauce-deploy.ts` submits them.
 - Compiled validators: `blueprint/plutus.json`, titles `pool.pool.spend`
   and `share.share.mint`.

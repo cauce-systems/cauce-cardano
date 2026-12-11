@@ -1,0 +1,509 @@
+import {
+  type Data,
+  deserializeAddress,
+  deserializeDatum,
+  guard,
+  mConStr,
+  mConStr0,
+  mConStr1,
+  mConStr2,
+
+  output,
+  type PartEntry,
+  type PlutusScript,
+  referenceInput,
+  serializeAddressObj,
+  spend,
+  type UTxO,
+  validity,
+} from "@meshsdk/core";
+
+import { isKeyAddress, lovelaceOf, type OrderDatum, orderDatumToData, feeOf } from "./mandate-wallet.js";
+import { type CauceSettings } from "./settings.js";
+import { addressToData, type TabId, voucherMessage } from "./voucher.js";
+
+// The settlement contract's transactions (spec/settlement.md › Transactions),
+// as MeshJS 2 parts: Lock and Open pay into the script, Release, Refund,
+// Cancel, Claim and Close spend from it. Each `*Parts` function checks, before
+// anything is built, what the validator would refuse, so a caller gets a
+// readable reason instead of a script failure. Encoding only, safe in a
+// browser; submitting is in src/cauce-deploy.ts (Node).
+
+/** Lovelace a tab always keeps for its owner (`tab_reserve`). */
+export const TAB_RESERVE = 3_000_000n;
+
+/** The least lovelace a payout output carries (`fee_envelope`). */
+export const FEE_ENVELOPE = 1_500_000n;
+
+/**
+ * How long a Release or Claim stays valid at most, in ms. It's also cut at the
+ * order's deadline or the tab's expiry.
+ */
+export const SPEND_TTL_MS = 10 * 60 * 1000;
+
+/** How far before now a validity window starts, in ms: nodes' tips lag the clock. */
+export const SPEND_SLACK_MS = 10_000;
+
+// ------------------------------------------------------------ data
+
+/** An output reference as Plutus data: `Constr 0 [tx_hash, index]`. */
+export function outRefToData(ref: TabId): Data {
+  return mConStr0([ref.txHash, BigInt(ref.outputIndex)]);
+}
+
+/** The tag on every output a settlement transaction pays: `Payout { ref, cauce_fee }`. */
+export function payoutTag(ref: TabId, cauceFee: bigint): Data {
+  return mConStr0([outRefToData(ref), cauceFee]);
+}
+
+/** The settlement redeemers, in the Aiken constructor order. */
+export const settlementRedeemer = {
+  release: (baseTxHash: string): Data => mConStr0([baseTxHash]),
+  refund: (): Data => mConStr1([]),
+  cancel: (): Data => mConStr2([]),
+  claim: (amount: bigint, signature: string): Data => mConStr(3, [amount, signature]),
+  close: (): Data => mConStr(4, []),
+};
+
+/** Mirror of the Aiken `Tab` of `SettlementDatum` (on-chain/lib/cauce/types.ak). */
+export type TabDatum = {
+  /** Gets the unclaimed balance at close. A key address. */
+  owner: string;
+  /** ed25519 key that signs vouchers, hex, 32 bytes. */
+  agentVkey: string;
+  /** Gets each claim: a key address, or the pool address. */
+  payee: string;
+  tabId: TabId;
+  /** Cumulative amount already claimed, in lovelace. */
+  claimed: bigint;
+  /** Cauce fees accrued by claims to a provider, in lovelace. */
+  fees: bigint;
+  /** POSIX ms. Claims before it, close after it. */
+  expiry: bigint;
+};
+
+/** `SettlementDatum.Tab` as Plutus data: `Constr 1 [owner, agent_vkey, payee, tab_id, claimed, fees, expiry]`. */
+export function tabDatumToData(tab: TabDatum): Data {
+  return mConStr1([
+    addressToData(tab.owner),
+    tab.agentVkey,
+    addressToData(tab.payee),
+    outRefToData(tab.tabId),
+    tab.claimed,
+    tab.fees,
+    tab.expiry,
+  ]);
+}
+
+type JsonData = {
+  constructor?: number | bigint;
+  fields?: JsonData[];
+  int?: number | bigint;
+  bytes?: string;
+};
+
+function constr(d: JsonData | undefined, index: number, arity: number, what: string): JsonData[] {
+  if (d?.constructor === undefined || Number(d.constructor) !== index || d.fields?.length !== arity) {
+    throw new Error(`${what} is not Constr ${index} with ${arity} fields`);
+  }
+  return d.fields;
+}
+
+function int(d: JsonData | undefined, what: string): bigint {
+  if (d?.int === undefined) throw new Error(`${what} is not an integer`);
+  return BigInt(d.int);
+}
+
+function bytes(d: JsonData | undefined, what: string, length?: number): string {
+  if (typeof d?.bytes !== "string") throw new Error(`${what} is not a byte string`);
+  if (length !== undefined && d.bytes.length !== length * 2) {
+    throw new Error(`${what} is not ${length} bytes`);
+  }
+  return d.bytes;
+}
+
+/**
+ * Aiken `Address` data back to bech32: `Constr 0 [payment, stake]`, with
+ * `VerificationKey(h) = Constr 0 [h]`, `Script(h) = Constr 1 [h]`,
+ * `Some(Inline(c)) = Constr 0 [Constr 0 [c]]` and `None = Constr 1 []`.
+ * Pointer stake credentials throw.
+ */
+export function addressFromData(d: JsonData, networkId: 0 | 1): string {
+  const [payment, stake] = constr(d, 0, 2, "An address");
+  const paymentIndex = Number(payment?.constructor);
+  if (paymentIndex !== 0 && paymentIndex !== 1) throw new Error("A payment credential is malformed");
+  bytes(constr(payment, paymentIndex, 1, "A payment credential")[0], "A payment credential", 28);
+  if (Number(stake?.constructor) === 1) {
+    constr(stake, 1, 0, "A stake credential");
+  } else {
+    const [inline] = constr(stake, 0, 1, "A stake credential");
+    const [credential] = constr(inline, 0, 1, "A stake credential (only inline ones)");
+    const index = Number(credential?.constructor);
+    if (index !== 0 && index !== 1) throw new Error("A stake credential is malformed");
+    bytes(constr(credential, index, 1, "A stake credential")[0], "A stake credential", 28);
+  }
+  // Mesh's address JSON is this same shape.
+  return serializeAddressObj(d as Parameters<typeof serializeAddressObj>[0], networkId);
+}
+
+function outRefFromData(d: JsonData | undefined): TabId {
+  const [hash, index] = constr(d, 0, 2, "An output reference");
+  return { txHash: bytes(hash, "A transaction id", 32), outputIndex: Number(int(index, "An output index")) };
+}
+
+/** Decode a settlement UTxO's inline datum (CBOR hex) as an `Order` or a `Tab`. Throws otherwise. */
+export function decodeSettlementDatum(
+  cbor: string,
+  networkId: 0 | 1,
+): { kind: "order"; order: OrderDatum } | { kind: "tab"; tab: TabDatum } {
+  const d = deserializeDatum<JsonData>(cbor);
+  if (Number(d.constructor) === 0) {
+    const [buyer, hash, price, deadline] = constr(d, 0, 4, "The Order datum");
+    return {
+      kind: "order",
+      order: {
+        buyer: addressFromData(buyer, networkId),
+        orderHash: bytes(hash, "order_hash", 32),
+        price: int(price, "price"),
+        deadline: int(deadline, "deadline"),
+      },
+    };
+  }
+  const [owner, vkey, payee, tabId, claimed, fees, expiry] = constr(d, 1, 7, "The Tab datum");
+  return {
+    kind: "tab",
+    tab: {
+      owner: addressFromData(owner, networkId),
+      agentVkey: bytes(vkey, "agent_vkey", 32),
+      payee: addressFromData(payee, networkId),
+      tabId: outRefFromData(tabId),
+      claimed: int(claimed, "claimed"),
+      fees: int(fees, "fees"),
+      expiry: int(expiry, "expiry"),
+    },
+  };
+}
+
+// ------------------------------------------------------------ readers
+
+export type OrderUtxo = { utxo: UTxO; order: OrderDatum; lovelace: bigint };
+export type TabUtxo = { utxo: UTxO; tab: TabDatum; lovelace: bigint };
+export type Unreadable = { utxo: UTxO; reason: string };
+
+/**
+ * Sort the UTxOs at the settlement address into orders, tabs and the ones we
+ * can't read. A UTxO counts only if its payment credential is the settlement
+ * script and its inline datum decodes; anyone can pay this address anything,
+ * so callers show `unreadable` apart instead of trusting it.
+ */
+export function readSettlementUtxos(
+  utxos: UTxO[],
+  settlementHash: string,
+  networkId: 0 | 1,
+): { orders: OrderUtxo[]; tabs: TabUtxo[]; unreadable: Unreadable[] } {
+  const orders: OrderUtxo[] = [];
+  const tabs: TabUtxo[] = [];
+  const unreadable: Unreadable[] = [];
+  for (const utxo of utxos) {
+    try {
+      if (deserializeAddress(utxo.output.address).scriptHash !== settlementHash) {
+        throw new Error("Not at the settlement script");
+      }
+      if (!utxo.output.plutusData) throw new Error("No inline datum");
+      const decoded = decodeSettlementDatum(utxo.output.plutusData, networkId);
+      const lovelace = lovelaceOf(utxo);
+      if (decoded.kind === "order") orders.push({ utxo, order: decoded.order, lovelace });
+      else tabs.push({ utxo, tab: decoded.tab, lovelace });
+    } catch (error) {
+      unreadable.push({ utxo, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { orders, tabs, unreadable };
+}
+
+// ------------------------------------------------------------ windows
+
+/** A validity window that ends by `deadline` (Release, Claim): from a little before now. */
+export function windowBefore(now: number, deadline: bigint): { from: number; until: number } {
+  const until = Math.min(now + SPEND_TTL_MS, Number(deadline));
+  const from = now - SPEND_SLACK_MS;
+  if (until <= now) throw new Error("Too late: the deadline has passed");
+  return { from, until };
+}
+
+/** A validity window that starts strictly after `deadline` (Refund, Close). */
+export function windowAfter(now: number, deadline: bigint): { from: number; until: number } {
+  const from = Number(deadline) + 1;
+  if (from > now - SPEND_SLACK_MS) {
+    const wait = Math.ceil((from - (now - SPEND_SLACK_MS)) / 1000);
+    throw new Error(`Too early: the deadline hasn't passed yet (try again in about ${wait} s)`);
+  }
+  return { from, until: now + SPEND_TTL_MS };
+}
+
+// ------------------------------------------------------------ order
+
+export type SettlementDeployment = {
+  networkId: 0 | 1;
+  settingsPolicy: string;
+  relayer: string;
+  poolAddress: string;
+  settlementScript: PlutusScript;
+  settlementHash: string;
+  settlementAddress: string;
+};
+
+/**
+ * Lock an order from any key wallet (the mandate wallet has its own lock:
+ * `lockOrderParts`): pay `lovelace` into settlement with an inline `Order`.
+ * Refuses a buyer that isn't a key address and less than price plus both fees.
+ */
+export function lockParts(p: {
+  settlementAddress: string;
+  order: OrderDatum;
+  lovelace: bigint;
+  settings: CauceSettings;
+}): PartEntry[] {
+  const least = p.order.price + feeOf(p.order.price, p.settings.poolFeeBps) + feeOf(p.order.price, p.settings.cauceFeeBps);
+  if (p.order.price > p.settings.maxOrderPrice) {
+    throw new Error(`The price is over the cap of ${p.settings.maxOrderPrice} lovelace`);
+  }
+  if (p.lovelace < least) {
+    throw new Error(`Lock at least ${least} lovelace: the price plus both fees`);
+  }
+  return [
+    output({
+      address: p.settlementAddress,
+      value: { lovelace: p.lovelace },
+      datum: { type: "inline", data: orderDatumToData(p.order) },
+    }),
+  ];
+}
+
+/**
+ * Release: the relayer reports the payment and the whole order goes to the
+ * pool, tagged with Cauce's fee. Reads Settings by reference. Valid until the
+ * deadline at most.
+ */
+export function releaseParts(p: {
+  deployment: SettlementDeployment;
+  order: OrderUtxo;
+  settingsUtxo: UTxO;
+  settings: CauceSettings;
+  baseTxHash: string;
+  now: number;
+}): PartEntry[] {
+  const { order, settings } = p;
+  if (!/^[0-9a-f]{64}$/.test(p.baseTxHash)) throw new Error("The Base tx hash must be 32 bytes of hex");
+  if (order.order.price <= 0n || order.order.price > settings.maxOrderPrice) {
+    throw new Error(`The order's price is outside (0, ${settings.maxOrderPrice}]: it can only be refunded or cancelled`);
+  }
+  const cauceFee = feeOf(order.order.price, settings.cauceFeeBps);
+  const least = order.order.price + feeOf(order.order.price, settings.poolFeeBps) + cauceFee;
+  if (order.lovelace < least) {
+    throw new Error(`The order holds ${order.lovelace} lovelace, less than price plus fees (${least})`);
+  }
+  return [
+    guard.pubKey({ keyHash: p.deployment.relayer }),
+    validity(windowBefore(p.now, order.order.deadline)),
+    spend.plutus({
+      utxo: order.utxo,
+      script: p.deployment.settlementScript,
+      redeemer: { data: settlementRedeemer.release(p.baseTxHash) },
+    }),
+    referenceInput({ utxo: p.settingsUtxo }),
+    output({
+      address: p.deployment.poolAddress,
+      value: valueOf(order.utxo),
+      datum: { type: "inline", data: payoutTag(order.utxo.input, cauceFee) },
+    }),
+  ];
+}
+
+/** Refund: after the deadline, anyone sends the whole order back to the buyer. */
+export function refundParts(p: { deployment: SettlementDeployment; order: OrderUtxo; now: number }): PartEntry[] {
+  return [
+    validity(windowAfter(p.now, p.order.order.deadline)),
+    ...backToBuyer(p.deployment, p.order, settlementRedeemer.refund()),
+  ];
+}
+
+/** Cancel: the relayer sends the whole order back to the buyer, at any time. */
+export function cancelParts(p: { deployment: SettlementDeployment; order: OrderUtxo }): PartEntry[] {
+  return [
+    guard.pubKey({ keyHash: p.deployment.relayer }),
+    ...backToBuyer(p.deployment, p.order, settlementRedeemer.cancel()),
+  ];
+}
+
+function backToBuyer(deployment: SettlementDeployment, order: OrderUtxo, redeemer: Data): PartEntry[] {
+  return [
+    spend.plutus({ utxo: order.utxo, script: deployment.settlementScript, redeemer: { data: redeemer } }),
+    output({
+      address: order.order.buyer,
+      value: valueOf(order.utxo),
+      datum: { type: "inline", data: payoutTag(order.utxo.input, 0n) },
+    }),
+  ];
+}
+
+/** A UTxO's whole value as a MeshJS value: lovelace and every token. */
+function valueOf(utxo: UTxO): Record<string, bigint> {
+  const value: Record<string, bigint> = {};
+  for (const a of utxo.output.amount) value[a.unit] = (value[a.unit] ?? 0n) + BigInt(a.quantity);
+  return value;
+}
+
+// ------------------------------------------------------------ tab
+
+/**
+ * Open a tab: spend `idUtxo` (its reference becomes `tab_id`, so it is unique)
+ * and pay `TAB_RESERVE + balance` into settlement with a `Tab` datum
+ * (`claimed = fees = 0`). Refuses an owner that isn't a key address, a payee
+ * that is neither a key address nor the pool, and an agent key that isn't 32
+ * bytes.
+ */
+export function openTabParts(p: {
+  deployment: SettlementDeployment;
+  idUtxo: UTxO;
+  owner: string;
+  agentVkey: string;
+  payee: string;
+  balance: bigint;
+  expiry: bigint;
+}): PartEntry[] {
+  if (!isKeyAddress(p.owner)) throw new Error("The tab's owner must be a key address");
+  if (!isKeyAddress(p.payee) && p.payee !== p.deployment.poolAddress) {
+    throw new Error("The tab's payee must be a key address or the pool address");
+  }
+  if (!/^[0-9a-f]{64}$/.test(p.agentVkey)) throw new Error("The agent key must be 32 bytes of hex");
+  if (p.balance <= 0n) throw new Error("Prepay a positive balance");
+  const tab: TabDatum = {
+    owner: p.owner,
+    agentVkey: p.agentVkey,
+    payee: p.payee,
+    tabId: p.idUtxo.input,
+    claimed: 0n,
+    fees: 0n,
+    expiry: p.expiry,
+  };
+  return [
+    spend.pubKey({ utxo: p.idUtxo }),
+    output({
+      address: p.deployment.settlementAddress,
+      value: { lovelace: TAB_RESERVE + p.balance },
+      datum: { type: "inline", data: tabDatumToData(tab) },
+    }),
+  ];
+}
+
+/** What a claim up to `amount` pays and accrues (rule 6 of `Claim`). */
+export function claimSplit(
+  tab: TabDatum,
+  amount: bigint,
+  cauceFeeBps: bigint,
+  poolAddress: string,
+): { delta: bigint; cauceFee: bigint; out: bigint; accrued: bigint; toPool: boolean } {
+  const delta = amount - tab.claimed;
+  const cauceFee = feeOf(delta, cauceFeeBps);
+  const toPool = tab.payee === poolAddress;
+  return toPool
+    ? { delta, cauceFee, out: delta, accrued: 0n, toPool }
+    : { delta, cauceFee, out: delta - cauceFee, accrued: cauceFee, toPool };
+}
+
+/** The voucher message for a tab and a cumulative amount. */
+export function tabVoucherMessage(deployment: SettlementDeployment, tab: TabDatum, amount: bigint): string {
+  return voucherMessage({ scriptHash: deployment.settlementHash, payee: tab.payee, tabId: tab.tabId, amount });
+}
+
+/**
+ * Claim up to a cumulative voucher: pay the payee, and continue the tab with
+ * the new `claimed` and `fees`. Reads Settings by reference. Refuses a voucher
+ * that isn't newer, a payout under `FEE_ENVELOPE` (the ledger's minimum is
+ * about 1.2 ADA; wait for more vouchers, spec › Claim batching) and a claim
+ * that would eat the owner's reserve or the fees owed.
+ */
+export function claimParts(p: {
+  deployment: SettlementDeployment;
+  tab: TabUtxo;
+  settingsUtxo: UTxO;
+  settings: CauceSettings;
+  amount: bigint;
+  signature: string;
+  now: number;
+}): PartEntry[] {
+  const { tab, deployment } = p;
+  if (!/^[0-9a-f]{128}$/.test(p.signature)) throw new Error("The voucher signature must be 64 bytes of hex");
+  const split = claimSplit(tab.tab, p.amount, p.settings.cauceFeeBps, deployment.poolAddress);
+  if (split.delta <= 0n) {
+    throw new Error(`The voucher (${p.amount}) isn't above what was already claimed (${tab.tab.claimed})`);
+  }
+  if (split.out < FEE_ENVELOPE) {
+    throw new Error(
+      `This claim pays the payee ${split.out} lovelace, under ${FEE_ENVELOPE}: wait for more vouchers`,
+    );
+  }
+  const keeps = tab.lovelace - split.out;
+  if (keeps < TAB_RESERVE + tab.tab.fees + split.accrued) {
+    throw new Error(
+      `The tab can't cover this voucher: it holds ${tab.lovelace} lovelace and must keep ` +
+        `${TAB_RESERVE + tab.tab.fees + split.accrued} (reserve plus fees)`,
+    );
+  }
+  const next: TabDatum = { ...tab.tab, claimed: p.amount, fees: tab.tab.fees + split.accrued };
+  const rest = valueOf(tab.utxo);
+  rest.lovelace -= split.out;
+  return [
+    validity(windowBefore(p.now, tab.tab.expiry)),
+    spend.plutus({
+      utxo: tab.utxo,
+      script: deployment.settlementScript,
+      redeemer: { data: settlementRedeemer.claim(p.amount, p.signature) },
+    }),
+    referenceInput({ utxo: p.settingsUtxo }),
+    output({
+      address: tab.tab.payee,
+      value: { lovelace: split.out },
+      datum: { type: "inline", data: payoutTag(tab.utxo.input, split.toPool ? split.cauceFee : 0n) },
+    }),
+    output({
+      address: tab.utxo.output.address,
+      value: rest,
+      datum: { type: "inline", data: tabDatumToData(next) },
+    }),
+  ];
+}
+
+/**
+ * Close: after expiry, anyone pays the accrued fees to the pool (at least a
+ * `FEE_ENVELOPE`) and the rest back to the owner.
+ */
+export function closeParts(p: { deployment: SettlementDeployment; tab: TabUtxo; now: number }): PartEntry[] {
+  const { tab, deployment } = p;
+  const value = valueOf(tab.utxo);
+  const owesFees =
+    tab.tab.claimed >= 0n && tab.tab.fees > 0n && tab.tab.fees <= tab.lovelace - TAB_RESERVE;
+  const envelope = tab.tab.fees > FEE_ENVELOPE ? tab.tab.fees : FEE_ENVELOPE;
+  const toPool: PartEntry[] = [];
+  if (owesFees) {
+    value.lovelace -= envelope;
+    toPool.push(
+      output({
+        address: deployment.poolAddress,
+        value: { lovelace: envelope },
+        datum: { type: "inline", data: payoutTag(tab.utxo.input, tab.tab.fees) },
+      }),
+    );
+  }
+  return [
+    validity(windowAfter(p.now, tab.tab.expiry)),
+    spend.plutus({ utxo: tab.utxo, script: deployment.settlementScript, redeemer: { data: settlementRedeemer.close() } }),
+    ...toPool,
+    output({
+      address: tab.tab.owner,
+      value,
+      datum: { type: "inline", data: payoutTag(tab.utxo.input, 0n) },
+    }),
+  ];
+}

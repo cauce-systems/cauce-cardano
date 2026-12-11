@@ -10,3 +10,5 @@ export * from "./contract.js";
 export * from "./settings.js";
 export * from "./voucher.js";
 export * from "./mandate-wallet.js";
+export * from "./settlement.js";
+export * from "./pool.js";

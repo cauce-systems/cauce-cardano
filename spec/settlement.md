@@ -587,5 +587,10 @@ guarantee:
   checks the datum and the redeemer's mode, enforces Rule S0 for every
   redeemer, and reads Settings for `Release` and `Claim` before handing over
   to the mode logic.
-- Transactions: `off-chain/` (MeshJS), B-04 (#20).
+- Transactions: `off-chain/` (MeshJS), B-04 (#20). The parts are built in
+  `off-chain/src/settlement.ts` (lock, release, refund, cancel, open, claim,
+  close, and reading orders and tabs) and submitted by
+  `off-chain/src/cauce-deploy.ts`. Vouchers are signed by
+  `off-chain/src/voucher-sign.ts`. The lock from the mandate wallet is in
+  `off-chain/src/mandate-wallet.ts`.
 - Compiled validator: `blueprint/plutus.json`, title `settlement.settlement.spend`.

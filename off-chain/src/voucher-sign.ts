@@ -1,0 +1,26 @@
+import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+
+import { type Voucher, voucherMessage } from "./voucher.js";
+
+// Signing vouchers with the agent's ed25519 key (spec/settlement.md ›
+// Voucher). Node-only (node:crypto); exported from the "./node" entry. The
+// key is a 32-byte ed25519 seed; the tab names its public key (`agent_vkey`).
+
+// PKCS#8 / SPKI DER headers for a raw ed25519 key (RFC 8410).
+const PKCS8_ED25519 = "302e020100300506032b657004220420";
+
+function privateKey(seedHex: string) {
+  if (!/^[0-9a-f]{64}$/.test(seedHex)) throw new Error("The agent key must be a 32-byte ed25519 seed in hex");
+  return createPrivateKey({ key: Buffer.from(PKCS8_ED25519 + seedHex, "hex"), format: "der", type: "pkcs8" });
+}
+
+/** The `agent_vkey` (32-byte public key, hex) of an ed25519 seed. */
+export function agentVkeyOf(seedHex: string): string {
+  const spki = createPublicKey(privateKey(seedHex)).export({ format: "der", type: "spki" });
+  return spki.subarray(12).toString("hex");
+}
+
+/** The agent's signature (64 bytes, hex) over a voucher's message. */
+export function signVoucher(voucher: Voucher, seedHex: string): string {
+  return sign(null, Buffer.from(voucherMessage(voucher), "hex"), privateKey(seedHex)).toString("hex");
+}

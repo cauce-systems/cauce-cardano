@@ -291,7 +291,7 @@ export async function fetchMandate(
  * hash of the datum it returns, and MeshJS refuses to spend such a UTxO. The
  * inline datum is what the ledger and the scripts see.
  */
-function inlineOnly(utxo: UTxO): UTxO {
+export function inlineOnly(utxo: UTxO): UTxO {
   if (!utxo.output.plutusData || !utxo.output.dataHash) return utxo;
   const { dataHash: _ignored, ...output } = utxo.output;
   return { ...utxo, output };
