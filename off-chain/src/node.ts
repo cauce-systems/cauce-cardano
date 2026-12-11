@@ -203,3 +203,12 @@ export async function topupOnDevnet(
 
 // Launching and reading our Settings instance (Node: builds and submits).
 export * from "./settings-deploy.js";
+
+// Launching the agent's mandate wallet and locking orders from it (Node).
+export * from "./mandate-wallet-deploy.js";
+
+// Submitting the settlement and pool transactions (Node).
+export * from "./cauce-deploy.js";
+
+// Signing vouchers with the agent's ed25519 key (Node: node:crypto).
+export * from "./voucher-sign.js";

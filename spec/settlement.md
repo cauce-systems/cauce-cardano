@@ -226,7 +226,10 @@ relayer or pool gives another hash). `tab_id` keeps it to one tab, and
 `cbor.serialise` is Aiken's, the same bytes as the `serialiseData` builtin
 (constructor `Constr 0` uses tag 121, and non-empty field lists are
 indefinite-length arrays). Off-chain code must produce byte-identical
-messages, and test vectors in `off-chain/` pin them. The check is
+messages: `voucherMessage` in `off-chain/src/voucher.ts` builds them, and
+the test vector in `off-chain/src/voucher.test.ts` (a fixed ed25519 seed,
+script hash, payee, `tab_id` and amount, with the exact message bytes and the
+signature) is hard-coded in `on-chain/lib/cauce/tab_test.ak` too. The check is
 `verify_ed25519_signature(agent_vkey, message, signature)`.
 
 ## Validator rules
@@ -319,8 +322,8 @@ No time check: after the deadline `Refund` gives the same result. Like
    `out = delta - cauce_fee` and `accrued = cauce_fee`.
 7. `v_in - out >= tab_reserve + fees + accrued`. The tab keeps the owner's
    reserve and every fee it owes Cauce.
-8. There is exactly one output to the `settlement` address (the continuing
-   tab), and it has:
+8. There is exactly one output whose payment credential is the `settlement`
+   script, whatever its stake credential (the continuing tab), and it has:
    - the same address as `own`, stake credential included;
    - an inline datum equal to the input datum with only `claimed` set to
      `amount` and `fees` set to `fees + accrued`;
@@ -379,11 +382,48 @@ No Settings read: the fee was fixed when each claim happened.
 When the buyer pays from the mandate wallet (A-06, #14), the lock is built
 from the wallet library's parts plus the inline `Order` datum: the library's
 own spend builder pays without a datum (#7). The wallet's allow-list must
-contain the settlement address and also the agent's change address, its input
-addresses and the placeholder change address MeshJS uses while estimating
-fees, or input selection fails (#7). The wallet is one UTxO, so one agent's
+contain the settlement address and also the agent's change address, or the
+spend fails: the allow-list checks every output, change included (#7). The pre-build check also needed the placeholder change
+address an older MeshJS builder used while estimating fees; MeshJS 2.0.1's
+`TxBuilder` doesn't (#14). The wallet is one UTxO, so one agent's
 purchases go one at a time, and each spend must fit inside one period of the
 monthly cap (#14).
+
+The mandate wallet as built (`off-chain/src/mandate-wallet.ts`, #7, #14):
+
+- **Signer.** The wallet's own Settings instance holds
+  `WalletConfig { members: [agent key], threshold: 1 }`. The owner (a key) is
+  the wallet's admin and that instance's administrator: only the owner can
+  change the caps, the destinations or the signer, or close the wallet.
+- **Per-purchase cap.** `lovelace_spending_limit`: one spend takes out at most
+  `perPurchaseMax` (the script's bound is strict, so it is set to
+  `perPurchaseMax + 1`). Demo: 51 ADA, the lock of a 50 ADA order with both
+  1% fees.
+- **"Monthly" cap.** `lovelace_spending_period_limit`: at most `periodMax`
+  per fixed 30-day period of POSIX time. Calendar months can't be expressed.
+  Demo: 250 ADA. A lock's validity range sits inside one period, and the
+  continuation datum carries the new `{ period, acc_spend }`.
+- **Destinations.** `payment_staking_allow_list` on payment credentials: the
+  settlement script and the agent's key (its change comes back to it). Any
+  stake credential passes. No placeholder address is listed.
+- **What a stolen agent key can take: up to the caps.** The list says where
+  money may go, not whose it is once there. Whoever holds the agent's key can
+  lock an `Order` with `buyer` set to their own address and a deadline a
+  second away, then `Refund` it (no signature needed) to themselves, again
+  and again within the caps. It can also pay the agent's own address
+  directly, but taking that off the list would close nothing. Only the caps
+  bound the loss. The wallet library's `recipient_datum_check` could pin the
+  `Order` (its `buyer` to the owner), which is pending the owner's decision.
+- Caps count lovelace leaving the wallet; the fee is paid by the agent. The
+  wallet keeps `WALLET_MIN_LOVELACE` (2 ADA) for its own UTxO; the agent
+  can't spend it, the owner gets it back on close.
+- Tokens other than the wallet NFT (anyone can deposit them: the wallet has
+  no depositor scripts) leave with the next spend, into the agent's change.
+- Off-chain, the lock builder also refuses a `buyer` that isn't a key address
+  (the wallet included), an amount over either cap or over what the wallet
+  can spend, and a window across a period boundary. After a lock lands,
+  `lockOrderFromMandate` checks that the wallet holds exactly what it built
+  and that the settlement output with its `Order` exists.
 
 ### Release (Order)
 
@@ -467,11 +507,11 @@ Each invariant names the Aiken test that must prove it (A-05, #13).
 | INV-8 | A claim splits `delta` exactly. To a provider: the payee gets at least `delta - fee(delta, cauce_fee_bps)` and `fees` grows by exactly `fee(delta, cauce_fee_bps)`. To the pool: the pool gets at least `delta`, tagged with exactly that fee, and `fees` is unchanged. | `inv_8_claim_splits_exactly` |
 | INV-9 | A continuing tab keeps its address and every datum field except `claimed` and `fees`, and loses exactly the payout in lovelace and nothing else. | `inv_9_tab_continues_unchanged_but_claimed` |
 | INV-10 | `Claim` only before `expiry`, `Close` only after it. `Close` pays the owner everything except `max(fees, fee_envelope)` when `fees > 0`, and the pool gets at least that, tagged with exactly `fees`. | `inv_10_claim_before_close_after_expiry` |
-| INV-11 | A transaction spends at most one settlement input, and every payout carries the `own_ref` tag, so one output can't satisfy two obligations. | `inv_11_no_double_satisfaction` |
-| INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input, at the Settings script address. Without it, with two, at another address, with a malformed datum, or with a fee above `max_fee_bps` (3%), they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` |
+| INV-11 | A transaction spends at most one settlement input, and every payout carries the `own_ref` tag, so one output can't satisfy two obligations. | `inv_11_no_double_satisfaction` and `inv_11_two_settlement_inputs_fail` (Rule S0), `inv_11_payout_tag_binds_own_ref` (Order payouts) |
+| INV-12 | `Release` and `Claim` read fees and caps from exactly one Settings reference input, at the Settings script address. Without it, with two, at another address, with a malformed datum, or with a fee above `max_fee_bps` (3%), they fail. `Refund`, `Cancel` and `Close` work without it. | `inv_12_settings_required_and_checked` (Release and Claim), `inv_12_refund_and_cancel_work_without_settings`, `inv_12_claim_without_settings_fails`, `inv_12_close_works_without_settings` |
 | INV-13 | A voucher is valid only for the settlement script, `tab_id` and `payee` it names, with the domain prefix. The same signature fails on another `tab_id`, another payee, under another script hash, or without the prefix. The test uses a signature made off-chain by the MeshJS builder (a fixed test vector shared with `off-chain/`), so both sides are proven to produce the same bytes. | `inv_13_voucher_bound_to_tab_and_validator` |
 | INV-14 | `Cancel` needs the `relayer` signature and pays the whole order to `buyer`. Without the signature it fails, at any time. | `inv_14_cancel_requires_relayer_and_pays_buyer` |
-| INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | `inv_15_datum_and_redeemer_must_match` |
+| INV-15 | A missing or non-decoding datum fails, and so does a redeemer of the other mode (`Claim` on an `Order`, `Release` on a `Tab`, and so on). | One `fail` test per case in `validators/settlement.ak`, e.g. `inv_15_refund_on_a_tab_fails` (a failure is an error, so cases can't share one test) |
 | INV-16 | A claim to a payee that is neither a key address nor `pool_address` fails. | `inv_16_claim_payee_must_be_key_or_pool` |
 | INV-17 | A tab with negative `claimed` or `fees`, or with `fees` above what it holds beyond `tab_reserve`, can't be claimed, and `Close` returns all of it to the owner. | `inv_17_negative_tab_fields_go_to_owner` |
 
@@ -547,5 +587,10 @@ guarantee:
   checks the datum and the redeemer's mode, enforces Rule S0 for every
   redeemer, and reads Settings for `Release` and `Claim` before handing over
   to the mode logic.
-- Transactions: `off-chain/` (MeshJS), B-04 (#20).
+- Transactions: `off-chain/` (MeshJS), B-04 (#20). The parts are built in
+  `off-chain/src/settlement.ts` (lock, release, refund, cancel, open, claim,
+  close, and reading orders and tabs) and submitted by
+  `off-chain/src/cauce-deploy.ts`. Vouchers are signed by
+  `off-chain/src/voucher-sign.ts`. The lock from the mandate wallet is in
+  `off-chain/src/mandate-wallet.ts`.
 - Compiled validator: `blueprint/plutus.json`, title `settlement.settlement.spend`.

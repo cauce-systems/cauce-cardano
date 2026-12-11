@@ -32,6 +32,13 @@ yaci-cli.history
 .DS_Store
 Thumbs.db
 
+# Devnet runtime output and build artifacts
+devnet/logs/
+devnet/.yaci-devnet.log
+devnet/yaci-cli.history
+blueprint/plutus.json
+on-chain/plutus.json
+
 # Claude Code personal settings
 .claude/settings.local.json
 

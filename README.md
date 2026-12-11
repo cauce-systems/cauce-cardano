@@ -345,6 +345,7 @@ In use today:
 | [Vite](https://vite.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) | see `frontend/package.json` | Dashboard |
 | [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons, `clsx`, `tailwind-merge`, Fontsource (Instrument Sans, Newsreader) | see `frontend/package.json` | Dashboard components and fonts |
 | [Vitest](https://vitest.dev) | see `package.json` files | Off-chain and dashboard tests |
+| [x402](https://github.com/coinbase/x402) `@x402/core`, `@x402/fetch`, `@x402/evm`, `@x402/express`, and [viem](https://viem.sh), [Express](https://expressjs.com) | 2.33.0, viem 2.58.11, Express 5.3.0 | Our x402 seller and the payer helper on Base Sepolia (`off-chain/src/base/`) |
 
 The dashboard's CIP-30 wallet connection is written by hand
 (`frontend/src/wallet/`), with no wallet SDK. (D-17 in
@@ -362,9 +363,28 @@ tree yet:
 | Name | Version | For | Tracked in |
 |---|---|---|---|
 | ContractsLibrary smart wallet | 0.2.0 | Agent mandate wallet | #4, #14 |
-| `@x402/fetch`, `@x402/evm`, `@x402/express`, `viem` | — | Paying and charging x402 APIs on Base Sepolia | #5, #17, #18 |
 | `@modelcontextprotocol/sdk` | — | MCP server for Claude | #19 |
 | [cardano-x402-facilitator](https://github.com/cardano-foundation/cardano-x402-facilitator) | — | x402 payments on Cardano, if it can pay a script with an inline datum (D-10, still open) | #8 |
+
+## Demo setup: x402 API on Base Sepolia
+
+The demo buys from our own x402 seller (`off-chain/src/base/seller.ts`), which charges $0.001 in test USDC per call.
+
+1. Get test USDC on Base Sepolia at https://faucet.circle.com for the paying key.
+2. Put the payer's `0x…` private key in a file **outside the repo** and point `EVM_KEY_FILE` at it.
+3. Start the seller, paying to any address you control (defaults to the key's own address):
+
+   ```bash
+   cd off-chain
+   SELLER_PAY_TO=0xYourAddress PORT=4021 npx tsx src/base/cli.ts seller
+   ```
+4. Pay it from a script. It prints the response and the Base Sepolia settlement tx hash:
+
+   ```bash
+   EVM_KEY_FILE=/path/to/key npx tsx src/base/cli.ts pay "http://127.0.0.1:4021/quote?item=coffee"
+   ```
+
+Payments are `exact` x402 v2. The payer needs test USDC but no ETH: the facilitator at `x402.org/facilitator` submits the transfer.
 
 ## Built during the hackathon
 
