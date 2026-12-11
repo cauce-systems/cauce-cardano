@@ -421,5 +421,5 @@ The scaffold's devnet component and `just` wiring were kept and adjusted.
 > **Placeholders, filled in before the freeze.**
 
 - Demo video: _TBD (#27)_
-- Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect Dec 10 2026 (#29)
+- Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect GitHub on Dec 11 2026 (#29)
 - Final commit SHA: _TBD (#28)_
