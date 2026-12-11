@@ -282,6 +282,54 @@ describe("relayer tick", () => {
     expect(out[1]?.outcome).toBe("skipped:daily-cap");
   });
 
+  it("fronts the pool's money for the order's price BEFORE paying on Base", async () => {
+    const off = offchain("q1");
+    const events: string[] = [];
+    const { relayer } = setup([seen(off, { price: 7_000_000n })], [off], {
+      fund: async (price) => void events.push(`fund ${price}`),
+      pay: async () => {
+        events.push("pay");
+        return { txHash: "0x" + "b".repeat(64) };
+      },
+      afterPass: async () => void events.push("after"),
+    });
+    await relayer.tick();
+    expect(events).toEqual(["fund 7000000", "pay", "after"]);
+  });
+
+  it("leaves an order alone, unpaid and uncancelled, when the pool can't front it", async () => {
+    const off = offchain("q1");
+    const { relayer, calls, ledger } = setup([seen(off)], [off], {
+      fund: async () => {
+        throw new Error("over the outside cap");
+      },
+    });
+    expect((await relayer.tick())[0]?.outcome).toBe("skipped:cannot-fund");
+    expect(calls.pay).toEqual([]);
+    expect(calls.cancel).toEqual([]);
+    expect(ledger.get(orderHash(off))).toBeUndefined(); // nothing recorded: it is retried next pass
+  });
+
+  it("records each paid order's price, so its payout can be matched later", async () => {
+    const off = offchain("q1");
+    const { relayer, ledger } = setup([seen(off, { price: 3_000_000n })], [off]);
+    await relayer.tick();
+    expect(ledger.get(orderHash(off))?.priceLovelace).toBe("3000000");
+  });
+
+  it("a failing pool pass is logged and doesn't break the pass", async () => {
+    const off = offchain("q1");
+    const lines: string[] = [];
+    const { relayer } = setup([seen(off)], [off], {
+      afterPass: async () => {
+        throw new Error("node down");
+      },
+      log: (l) => lines.push(l),
+    });
+    expect((await relayer.tick())[0]?.outcome).toBe("released");
+    expect(lines.join("\n")).toMatch(/pool pass failed: node down/);
+  });
+
   it("does not run two ticks at once", async () => {
     const off = offchain("q1");
     let release!: () => void;

@@ -49,6 +49,14 @@ export type RelayerDeps = {
   release(ref: OutRef, baseTxHash: string): Promise<{ txHash: string }>;
   cancel(ref: OutRef): Promise<{ txHash: string }>;
   ledger: Ledger;
+  /**
+   * Make sure the pool has `priceLovelace` fronted outside Cardano before the
+   * relayer pays an order of that price. Throws if it can't: the order is then
+   * left alone and retried next pass.
+   */
+  fund?(priceLovelace: bigint): Promise<void>;
+  /** Runs at the end of every pass, inside the single-writer guard: collect payouts into the pool. */
+  afterPass?(): Promise<void>;
   log?: (line: string) => void;
 };
 
@@ -114,6 +122,13 @@ export class Relayer {
         this.log(`[relayer] ${key(order.ref)} ${outcome}`);
         results.push({ orderHash: order.orderHash, outcome });
       }
+      if (this.deps.afterPass) {
+        try {
+          await this.deps.afterPass();
+        } catch (error) {
+          this.log(`[relayer] pool pass failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
       return results;
     } finally {
       this.running = false;
@@ -128,6 +143,8 @@ export class Relayer {
       amount: amount.toString(),
       utxo: key(order.ref),
       ...(previous?.baseTxHash ? { baseTxHash: previous.baseTxHash } : {}),
+      ...(previous?.priceLovelace ? { priceLovelace: previous.priceLovelace } : {}),
+      ...(previous?.collectedTx ? { collectedTx: previous.collectedTx } : {}),
       ...(previous?.response !== undefined ? { response: previous.response } : {}),
       ...extra,
       updatedAt: this.deps.now(),
@@ -177,7 +194,15 @@ export class Relayer {
     }
     if (spentInLastDay(deps.ledger, now) + amount > config.maxPerDay) return "skipped:daily-cap";
 
-    this.entry(order, "paying", amount);
+    if (deps.fund) {
+      try {
+        await deps.fund(order.price);
+      } catch (error) {
+        this.log(`[relayer] cannot front ${order.price} lovelace for ${key(order.ref)}: ${error instanceof Error ? error.message : String(error)}`);
+        return "skipped:cannot-fund";
+      }
+    }
+    this.entry(order, "paying", amount, { priceLovelace: order.price.toString() });
     let baseTx: string;
     let response: string | undefined;
     try {

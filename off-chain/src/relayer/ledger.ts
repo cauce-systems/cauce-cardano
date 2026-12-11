@@ -21,6 +21,10 @@ export type LedgerEntry = {
   /** The order UTxO this entry acted on, `txHash#index`. */
   utxo: string;
   baseTxHash?: string;
+  /** The order's `price` in lovelace: what the pool must lower its "outside" balance by when this order's payout is collected. */
+  priceLovelace?: string;
+  /** The rebalance transaction that collected this order's payout into the pool. */
+  collectedTx?: string;
   /** What the paid API answered (text, cut to RESPONSE_LIMIT): the buyer's purchase. Kept once paid. */
   response?: string;
   cardanoTxHash?: string;

@@ -5,10 +5,12 @@
 import type { MeshWallet } from "@meshsdk/core";
 
 import { type PayLimits, payX402 } from "../base/pay.js";
-import { cancelOrder, type Chain, fetchSettlement, releaseOrder } from "../cauce-deploy.js";
-import { isKeyAddress } from "../mandate-wallet.js";
+import { cancelOrder, type Chain, fetchPool, fetchSettlement, rebalancePool, releaseOrder } from "../cauce-deploy.js";
+import { isKeyAddress, lovelaceOf } from "../mandate-wallet.js";
 import type { CauceDeployment } from "../pool.js";
+import { fetchSettings } from "../settings-deploy.js";
 import type { Ledger } from "./ledger.js";
+import { PoolKeeper, type PoolPort } from "./keeper.js";
 import { type OffchainOrder, orderHash, usdToAtomic } from "./order.js";
 import { Relayer, type RelayerConfig, type RelayerDeps } from "./relayer.js";
 
@@ -42,10 +44,46 @@ export type WireOptions = {
   book: OrderBook;
   ledger: Ledger;
   config: RelayerConfig;
+  /** Keep the pool's books: front each order's price before paying it, and collect the payouts after. Off when omitted. */
+  pool?: { fundChunk: bigint; minPayouts?: number };
   log?: (line: string) => void;
 };
 
+/** The pool as the keeper sees it, over the real Cardano builders. */
+export function poolPort(o: Pick<WireOptions, "chain" | "deployment" | "relayerWallet">): PoolPort {
+  const { chain, deployment } = o;
+  return {
+    read: async () => {
+      const pool = await fetchPool(chain.provider, deployment);
+      const { settings } = await fetchSettings(chain.provider, deployment.settingsPolicy, deployment.networkId);
+      return {
+        outside: pool.datum.outside,
+        lovelace: pool.lovelace,
+        cauceOwed: pool.datum.cauceOwed,
+        outsideCap: settings.outsideCap,
+        payouts: pool.payouts.map((p) => ({
+          txHash: p.utxo.input.txHash,
+          outputIndex: p.utxo.input.outputIndex,
+          lovelace: lovelaceOf(p.utxo),
+          cauceFee: p.cauceFee,
+        })),
+      };
+    },
+    sendOut: async (amount) => ({ txHash: (await rebalancePool({ chain, deployment, relayer: o.relayerWallet, sendOut: amount })).txHash }),
+    collect: async (views, newOutside) => {
+      const pool = await fetchPool(chain.provider, deployment);
+      const wanted = new Set(views.map((v) => `${v.txHash}#${v.outputIndex}`));
+      const collect = pool.payouts.filter((p) => wanted.has(`${p.utxo.input.txHash}#${p.utxo.input.outputIndex}`));
+      if (collect.length !== views.length) throw new Error("A payout to collect is no longer at the pool address");
+      return { txHash: (await rebalancePool({ chain, deployment, relayer: o.relayerWallet, collect, newOutside })).txHash };
+    },
+  };
+}
+
 export function wireRelayer(o: WireOptions): Relayer {
+  const keeper = o.pool
+    ? new PoolKeeper(poolPort(o), o.ledger, { fundChunk: o.pool.fundChunk, maxPayoutsPerPass: 10, ...(o.pool.minPayouts ? { minPayouts: o.pool.minPayouts } : {}) })
+    : undefined;
   const deps: RelayerDeps = {
     now: () => Date.now(),
     listOrders: async () => {
@@ -73,6 +111,15 @@ export function wireRelayer(o: WireOptions): Relayer {
       releaseOrder({ chain: o.chain, deployment: o.deployment, relayer: o.relayerWallet, order: ref, baseTxHash }),
     cancel: (ref) => cancelOrder({ chain: o.chain, deployment: o.deployment, relayer: o.relayerWallet, order: ref }),
     ledger: o.ledger,
+    ...(keeper
+      ? {
+          fund: (price: bigint) => keeper.fund(price),
+          afterPass: async () => {
+            const r = await keeper.collect();
+            if (r.collected > 0) o.log?.(`[relayer] collected ${r.collected} payout(s) into the pool: ${r.txHash}`);
+          },
+        }
+      : {}),
     ...(o.log ? { log: o.log } : {}),
   };
   return new Relayer(deps, o.config);
