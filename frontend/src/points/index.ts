@@ -13,7 +13,7 @@ import type { PointsAdapter } from "./types";
 // The settlement script on preprod (README › Deployed scripts). Its hash is
 // also the points policy.
 export const PREPROD_SETTLEMENT = {
-  hash: "",
+  hash: "6267b7e80b69997e61c9a88aa8fa210a3f27201b1c32283068779a57",
 };
 
 function pick(): PointsAdapter {
