@@ -10,7 +10,7 @@ to that pool once the relayer reports the payment. For many small calls, the
 agent prepays a **tab** and signs an off-chain voucher per call, and the API
 provider cashes the newest voucher on Cardano.
 
-Built for the Cardano DevX Hackathon 2026 on the
+Built for the Cardano DevX Hackathon (December 2026) on the
 [cardano-init](https://github.com/input-output-hk/cardano-init) scaffold:
 Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 
@@ -201,7 +201,10 @@ just frontend
   and dashboard tests (vitest), and the devnet integration test.
 - `just frontend` starts the dashboard at http://localhost:5173. Open
   `#/pool` and `#/providers` from the sidebar. Both screens show a
-  **Sample data** badge: they don't read the chain yet (#44, #46).
+  **Sample data** badge: they don't read the chain yet (#44, #46). It needs
+  no key (it uses Koios); to use your own preprod Blockfrost key, copy
+  `frontend/.env.example` to `frontend/.env.local` and set
+  `VITE_BLOCKFROST_PROJECT_ID`.
 - `just clean` removes build artifacts and `blueprint/plutus.json`.
 
 The first `just build` or `just test` installs each component's npm
@@ -361,5 +364,5 @@ The scaffold's devnet component and `just` wiring were kept and adjusted.
 > **Placeholders, filled in before the freeze.**
 
 - Demo video: _TBD (#27)_
-- Pitch deck: _TBD (#29)_
+- Pitch (PDF in this repository, including how Cauce makes money): _TBD (#29)_
 - Final commit SHA: _TBD (#28)_
