@@ -203,3 +203,6 @@ export async function topupOnDevnet(
 
 // Launching and reading our Settings instance (Node: builds and submits).
 export * from "./settings-deploy.js";
+
+// Launching the agent's mandate wallet and locking orders from it (Node).
+export * from "./mandate-wallet-deploy.js";
