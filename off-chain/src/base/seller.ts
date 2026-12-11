@@ -42,8 +42,10 @@ export function createSeller(opts: SellerOptions): Express {
     ),
   );
   app.get("/quote", (req, res) => {
+    // Echo what was asked (string parameters only), so a caller sees its own question answered.
+    const asked = Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === "string"));
     const item = typeof req.query.item === "string" ? req.query.item : "unknown";
-    res.json({ item, price, paidAt: new Date().toISOString() });
+    res.json({ item, ...asked, price, paidAt: new Date().toISOString() });
   });
   return app;
 }

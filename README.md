@@ -14,11 +14,13 @@ Built for the Cardano DevX Hackathon (December 2026) on the
 [cardano-init](https://github.com/input-output-hk/cardano-init) scaffold:
 Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 
-> **Status, Dec 10 2026: work in progress.** The protocol is fully specified
-> and the dashboard runs, but the validators are still skeletons that reject
-> every transaction, and nothing is deployed yet. The table in
-> [What works today](#what-works-today) says exactly what runs and what is
-> pending, with the issue that tracks each piece.
+> **Status, Dec 11 2026: work in progress.** The three validators are
+> implemented, tested and deployed on preprod. The relayer, the API gateway
+> and the MCP server are merged and start together with one command on a
+> local devnet; they have not run against preprod yet. The dashboard runs on
+> sample data. The table in [What works today](#what-works-today) says
+> exactly what runs and what is pending, with the issue that tracks each
+> piece.
 
 ## Contents
 
@@ -26,6 +28,7 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 - [Why Cardano](#why-cardano)
 - [What works today](#what-works-today)
 - [Run it](#run-it)
+- [Run the whole stack](#run-the-whole-stack)
 - [Network and connections](#network-and-connections)
 - [Settings: fees and caps](#settings-fees-and-caps)
 - [Deployed scripts (preprod)](#deployed-scripts-preprod)
@@ -54,6 +57,12 @@ Three Cardano validators carry the protocol:
     to the pool when the tab closes (when the payee is the pool itself, it
     travels with the payout). After expiry anyone can close the tab: the
     owner gets back what was not claimed, less Cauce's accrued fees.
+  - **Loyalty points** (mint, same script). A release of an order of 10 ADA
+    or more mints the buyer 1 point per whole ADA, in the release itself: the
+    policy is the settlement script, so points only exist for purchases the
+    relayer settled. A buyer who puts points in a later order pays 0.005 ADA
+    less of Cauce's fee per point (up to the whole fee), and the points are
+    burned. The dashboard's **Loyalty points** screen ranks the holders.
 - **`pool`** (spend) and **`share`** (mint): investors deposit ADA and receive
   share tokens. The relayer draws on the pool to fund its Base balance; the 1%
   pool fee on every order raises the share value without minting new shares.
@@ -64,8 +73,9 @@ contract). The validators read it as a reference input where fees or caps
 apply: `Release` and `Claim` in `settlement`, and a `Rebalance` that raises
 the pool's outside balance.
 
-The diagram shows the design in the specs; none of it is deployed yet (see
-[What works today](#what-works-today)).
+The diagram shows the design in the specs. The validators and the Settings
+instance are on preprod; the relayer has only run on a local devnet against
+Base Sepolia so far (see [What works today](#what-works-today)).
 
 ```mermaid
 flowchart TB
@@ -113,12 +123,12 @@ faucet, and the pool records it as bookkeeping. Both are stated in the specs.
 
 ## Why Cardano
 
-These are properties of the design in `spec/`. The validators that enforce
-them are still being written (#9, #10, #11, #14), so read each one as
-what the protocol is specified to do:
+These are properties of the design in `spec/`, enforced by the validators
+(#9, #10, #11) and the agent's mandate wallet (#14), with an Aiken test for
+every validator path (#13):
 
 - **Refunds don't depend on anyone's goodwill.** An order's refund path is
-  specified as a validator rule: after the deadline anyone can submit it, and
+  a validator rule: after the deadline anyone can submit it, and
   the money can only go to the buyer's address in the datum. Every payout in
   `settlement` goes to an address fixed by the datum or a parameter, so
   whoever submits a transaction can't redirect funds.
@@ -126,42 +136,43 @@ what the protocol is specified to do:
   with its own datum, so orders and tabs settle independently; only the pool
   has a single state UTxO.
 - **Vouchers are checked on-chain.** The tab voucher is an ed25519 signature
-  over a fixed byte layout (`spec/settlement.md`), to be checked in Aiken with
-  `verify_ed25519_signature` (#10). Calls cost nothing on-chain until the
+  over a fixed byte layout (`spec/settlement.md`), checked in Aiken with
+  `verify_ed25519_signature` (`on-chain/lib/cauce/tab.ak`, #10). Calls cost nothing on-chain until the
   provider claims.
-- **The agent's spending is capped by a script.** The agent is to pay from a
+- **The agent's spending is capped by a script.** The agent pays from a
   ContractsLibrary smart wallet with a lovelace cap and a script allow-list
   (decision D-15 in [`docs/tech-decisions.md`](docs/tech-decisions.md), #14),
   so a leaked agent key is bounded by the wallet's caps.
 - **Fees are bounded on-chain.** Fees and caps come from a Settings UTxO with
   a hard ceiling of 3% each and an apply delay before a change takes effect.
-  The `settlement` validator already reads and checks Settings (#12).
+  The `settlement` and `pool` validators read and check Settings (#12).
 
 ## What works today
 
 | Piece | Status | Tracked in |
 |---|---|---|
 | Protocol spec for `settlement`, `pool`, `share` (v2.1) | Done | [`spec/`](spec/), #2, #42, #49 |
-| Validator skeletons with the final datum, redeemer and parameter types; the blueprint `plutus.json` they produce | Done. Every spend and mint path fails on purpose until implemented | #3 |
-| Off-chain library bound to the blueprint by validator title | Done. No transaction builders yet (#20). Its chain provider from `.env` (Yaci DevKit or Demeter) comes from the scaffold | `off-chain/src/` |
-| Devnet integration smoke test (`just test-integration`) | From the cardano-init scaffold. Skips and passes when `yaci-devkit` isn't installed | `devnet/` |
+| Datum, redeemer and parameter types; the blueprint `plutus.json` the validators produce | Done | #3 |
+| `settlement` validator: orders (Release, Refund, Cancel) | Done | #9 (PR #54) |
+| `settlement` validator: tabs (Claim, Close) | Done | #10 (PR #55) |
+| `pool` and `share`: deposit, redeem, rebalance, treasury payout | Done | #11 (PR #56) |
+| Aiken tests for every validator path | Done. `aiken check` runs in `just test`: 231 tests (226 unit, 5 property), all pass | #13 (PRs #54, #55, #56) |
+| Off-chain library bound to the blueprint by validator title, with transaction builders for every validator path | Done. Chain provider from `.env`: Yaci DevKit, or Demeter on preprod | #20 (PR #62), `off-chain/src/` |
+| Agent mandate wallet (ContractsLibrary smart wallet): lovelace caps and a script allow-list | Done | #14 (PR #57) |
+| Devnet end-to-end tests: lock, release, refund, tab claim and close, deposit, rebalance, redeem | Done on a devnet. They run in `just test` (devnet stage) when `yaci-devkit` is installed and skip otherwise, as in CI. The relayer suites and the MCP buy suite (`mcp.devnet`) also need `EVM_KEY_FILE` (a funded Base Sepolia key) and skip without it. | #15 (PR #76) |
+| Test bench: a local page that runs every transaction by hand, on a devnet or preprod (`just -f off-chain/Justfile bench`) | Done | #60 (PR #63) |
 | Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Runs on **sample data** behind an adapter; the preprod adapter is pending | #23, #44 |
 | Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Runs on **sample data** behind an adapter; the real adapter is pending | #24, #46 |
 | `just frontend` starts the dashboard with one command | Done | #25 |
 | CI: `just build` and `just test` on every pull request | Done | `.github/workflows/` |
-| `settlement` validator: orders (Release, Refund, Cancel) | Pending | #9 |
-| `settlement` validator: tabs (Claim, Close) | Pending | #10 |
-| `pool` and `share`: deposit, redeem, rebalance, treasury payout | Pending | #11 |
-| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
-| Aiken tests for every validator path | Pending | #13 |
-| Agent mandate wallet (ContractsLibrary) | Pending | #14 |
-| Devnet end-to-end tests of the full flow | Pending | #15 |
-| Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 |
-| Relayer paying on Base and reporting back on Cardano | Pending | #17 |
-| Test x402 API on Base Sepolia | Pending | #18 |
-| MCP server so Claude can search, quote and buy | Pending | #19 |
-| Off-chain transaction builders | Pending | #20 |
-| API gateway that charges through the tab | Pending | #21 |
+| Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim`, and `pool` on `Rebalance` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
+| Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 (PR #73) |
+| Test x402 API on Base Sepolia (our own seller) and the payer helper | Done | #18 (PR #61) |
+| Relayer: pays orders on Base Sepolia, releases them on Cardano, cancels failed ones, and keeps the pool's books (fund, collect) | Merged, issue open. Runs on a devnet and, through the stack, on preprod, with real Base Sepolia payments | #17 (PRs #64, #72, #78) |
+| API gateway that charges through the tab and claims vouchers in batches | Merged, issue open. Runs on a devnet and, through the stack, on preprod | #21 (PRs #70, #78) |
+| MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Merged, issue open. Runs over HTTP on a devnet and, through the stack, on preprod. ADA only on Cardano, by design (#6, D-11) | #19 (PRs #69, #74, #78) |
+| One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | PRs #75, #78; #22 (issue open) |
+| Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
 ## Run it
 
@@ -178,7 +189,9 @@ what the protocol is specified to do:
 Yaci DevKit is only needed for the devnet test and a local devnet. Without
 `yaci-devkit` installed, the devnet stage of `just test` skips itself and
 passes. On Apple Silicon without Rosetta it runs Yaci's built-in node
-(`NODEMODE=yano-only`) automatically.
+(`NODEMODE=yano-only`) automatically; with Rosetta, Yaci runs the real Cardano
+node instead. Both pass the devnet stage (validity windows are kept within the
+built-in node's time horizon, #65).
 
 ### Quick start
 
@@ -199,7 +212,8 @@ just frontend
 - `just build` builds the validators first (Aiken writes
   `blueprint/plutus.json`), then the off-chain library and the dashboard.
 - `just test` builds the blueprint, then runs the Aiken tests, the off-chain
-  and dashboard tests (vitest), and the devnet integration test.
+  and dashboard tests (vitest), and the devnet stage: the scaffold's smoke
+  test and the off-chain devnet end-to-end suites, on a throwaway devnet.
 - `just frontend` starts the dashboard at http://localhost:5173. Open
   `#/pool` and `#/providers` from the sidebar. Both screens show a
   **Sample data** badge: they don't read the chain yet (#44, #46). It needs
@@ -210,6 +224,10 @@ just frontend
 
 The first `just build` or `just test` installs each component's npm
 dependencies from the committed lockfiles.
+
+To see the protocol work end to end (Cauce, the agent's wallet, the relayer,
+the gateway and the MCP server on a local devnet, paying on Base Sepolia),
+see [Run the whole stack](#run-the-whole-stack).
 
 ### Per component
 
@@ -230,7 +248,7 @@ just test-frontend      # vitest, dashboard
 ```
 
 ```bash
-just test-integration   # starts a throwaway Yaci DevKit devnet, runs a smoke test, tears it down
+just test-integration   # starts a throwaway Yaci DevKit devnet, runs the smoke test and the off-chain devnet suites, tears it down
 ```
 
 ```bash
@@ -299,29 +317,35 @@ devnet stopped) gave `settings_policy`
 ## Deployed scripts (preprod)
 
 One Cauce instance, deployed on 2026-12-11 with
-`just -f off-chain/Justfile deploy-cauce <relayer_key_hash>` (#16). The full
-record, with the parameters every script was built from, is
+`just -f off-chain/Justfile deploy-cauce <relayer_key_hash>` (#16), and
+redeployed the same day when `settlement` gained the loyalty points (#30). The
+full record, with the parameters every script was built from, is
 [`off-chain/deployments/preprod.json`](off-chain/deployments/preprod.json).
-It is also the relayer's `RELAYER_CONFIG`.
+It is also the relayer's `RELAYER_CONFIG`. The instance before points is kept
+in [`off-chain/deployments/preprod-v1-before-points.json`](off-chain/deployments/preprod-v1-before-points.json).
 
 | Script | Purpose | Address or policy ID |
 |---|---|---|
-| `settlement` | Orders and tabs | [`addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u`](https://preprod.cardanoscan.io/address/addr_test1wr8qj9nlr4x3838m882tz70u09h5x2qc05gstzyqnjw2t6q2w724u) (script hash `ce09167f1d4d13c4fb39d4b179fc796f4328187d110588809c9ca5e8`) |
-| `pool` | Pool state and Cardano balance | [`addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq`](https://preprod.cardanoscan.io/address/addr_test1wpmaxch7ptglmfwy5m9hwvtplj8ffm558d5fmcw56stndeqere7cq) (script hash `77d362fe0ad1fda5c4a6cb773161fc8e94ee943b689de1d4d41736e4`) |
-| `share` | Pool NFT and share tokens (policy ID) | [`41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a`](https://preprod.cardanoscan.io/tokenPolicy/41bbcdea9aeac3d593a9401ae405a2f86f144a3afedb622ca5f7542a) |
-| Settings instance | Fees and caps (`settings_policy`) | [`37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d`](https://preprod.cardanoscan.io/tokenPolicy/37bb07bf7c0034df748aff55c4e0ad298f555f52c7d1c1d6d96a6e9d) |
+| `settlement` | Orders and tabs; its hash is also the loyalty points policy | [`addr_test1wp3x0dlgpd5ejlnpex5g4286yy9r7feqrvwry2psdpme54crhklsm`](https://preprod.cardanoscan.io/address/addr_test1wp3x0dlgpd5ejlnpex5g4286yy9r7feqrvwry2psdpme54crhklsm) (script hash `6267b7e80b69997e61c9a88aa8fa210a3f27201b1c32283068779a57`) |
+| `pool` | Pool state and Cardano balance | [`addr_test1wzjswfz48pdpayag8dvhue3wkr8y2vj3qmkfzsufyf5tw5gjtxg7h`](https://preprod.cardanoscan.io/address/addr_test1wzjswfz48pdpayag8dvhue3wkr8y2vj3qmkfzsufyf5tw5gjtxg7h) (script hash `a5072455385a1e93a83b597e662eb0ce45325106ec9143892268b751`) |
+| `share` | Pool NFT and share tokens (policy ID) | [`c36cfdad5fc325d747bf81540c91addff27b15d5351f96bec77ce061`](https://preprod.cardanoscan.io/tokenPolicy/c36cfdad5fc325d747bf81540c91addff27b15d5351f96bec77ce061) |
+| Settings instance | Fees and caps (`settings_policy`) | [`eec14a36eaa9fa6c8b4c0183643c10beafea579e831d5eecc88fa774`](https://preprod.cardanoscan.io/tokenPolicy/eec14a36eaa9fa6c8b4c0183643c10beafea579e831d5eecc88fa774) |
 
 | Transaction | What it proves | Tx |
 |---|---|---|
-| settings | Settings: mint the NFT and lock the launch values | [`0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b`](https://preprod.cardanoscan.io/transaction/0f2824a8e1b5089134818cd826652005780a4e28ef8cde840ec233fadd1f170b) |
-| launch | share: mint the pool NFT and the first shares; pool: first state | [`d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7`](https://preprod.cardanoscan.io/transaction/d086a0c941d1da4db06e2208492d2ac1fdfe2e07667b3d3d94f291fcac9116b7) |
-| lock | settlement: an order locked (paid in) | [`de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04`](https://preprod.cardanoscan.io/transaction/de87c8e2302189eda1e6fe796bb2b193b84b05ddcc0fd27f03513f2aa6f2ef04) |
-| refund | settlement: the order spent by Refund after its deadline | [`0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7`](https://preprod.cardanoscan.io/transaction/0444c251a5941557fed76a209f875fde932635ad10e2cfa503b7483fdcb3b0e7) |
-| deposit | pool: spent by Deposit; share: minted for the deposit | [`02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4`](https://preprod.cardanoscan.io/transaction/02fdf0bc513c4e00d78a12867a0548d93ceca700c280aee5df842af6660008e4) |
+| settings | Settings: mint the NFT and lock the launch values | [`c059403c81a6d14d41a9808a47eb9f2097de5ad2f0b930af5b4a39a34d62c514`](https://preprod.cardanoscan.io/transaction/c059403c81a6d14d41a9808a47eb9f2097de5ad2f0b930af5b4a39a34d62c514) |
+| launch | share: mint the pool NFT and the first shares; pool: first state | [`13ff8d1e34fdfcc1b005766a2116e477b9ca75e4cb347ae1f975fcf8bc5ae980`](https://preprod.cardanoscan.io/transaction/13ff8d1e34fdfcc1b005766a2116e477b9ca75e4cb347ae1f975fcf8bc5ae980) |
+| lock | settlement: an order locked (paid in) | [`7324064ed61567874ec8bd7af4d7b49b72ce684fdc3037b11eb00fc83dd5a125`](https://preprod.cardanoscan.io/transaction/7324064ed61567874ec8bd7af4d7b49b72ce684fdc3037b11eb00fc83dd5a125) |
+| refund | settlement: the order spent by Refund after its deadline | [`3e9edc7a73717e775e22cfe2867b8f576742d8ab3a17227e9c50a53296436910`](https://preprod.cardanoscan.io/transaction/3e9edc7a73717e775e22cfe2867b8f576742d8ab3a17227e9c50a53296436910) |
+| deposit | pool: spent by Deposit; share: minted for the deposit | [`158efa02fef7c303e2da0b2ae1b3c284d04c1b2b934947861d0b676f7ff52910`](https://preprod.cardanoscan.io/transaction/158efa02fef7c303e2da0b2ae1b3c284d04c1b2b934947861d0b676f7ff52910) |
+| points earn | settlement `mint`: a 10 ADA order released with 10 points to the buyer | [`f96feadf37c365dffa9df14b1f83864cd8d1417a73ad77993412b3de0ca70cfb`](https://preprod.cardanoscan.io/transaction/f96feadf37c365dffa9df14b1f83864cd8d1417a73ad77993412b3de0ca70cfb) |
+| points burn | settlement: an order holding the 10 points released with Cauce's fee waived, the points burned | [`aea63c4f5ba04f8c789232d67b05df2098d0fd33cc0be16dc6d5bebd9922ef91`](https://preprod.cardanoscan.io/transaction/aea63c4f5ba04f8c789232d67b05df2098d0fd33cc0be16dc6d5bebd9922ef91) |
 
 Each validator ran at least once: `share` minted at launch and at the
 deposit, `pool` was spent by the deposit, and `settlement` was paid into by
-the lock and spent by the refund.
+the lock, spent by the refund, and minted and burned points in the two
+releases. The last two were run by hand after the launch, so
+`check-cauce` doesn't print them.
 
 To check the record against the current blueprint and print this table
 again:
@@ -345,7 +369,7 @@ cauce-cardano/
 ├── .env                  # Shared network and connection variables
 ├── on-chain/             # Aiken validators: settlement, pool, share (lib/cauce/types.ak)
 ├── blueprint/            # CIP-57 Plutus blueprint; plutus.json is written by the on-chain build
-├── off-chain/            # MeshJS library bound to the blueprint by validator title
+├── off-chain/            # MeshJS transaction builders bound to the blueprint; relayer, gateway, MCP server, stack runner, test bench
 ├── devnet/               # Yaci DevKit: throwaway devnet and integration test
 ├── frontend/             # Dashboard (Vite + React): Overview, Pool, API providers
 ├── spec/                 # Protocol specification (plain Markdown)
@@ -366,32 +390,34 @@ In use today:
 |---|---|---|
 | [Aiken](https://aiken-lang.org) and [aiken-lang/stdlib](https://github.com/aiken-lang/stdlib) | v1.1.24, stdlib v4.0.0 | Validators |
 | [MeshJS](https://meshjs.dev) `@meshsdk/core` | 2.0.1 | Off-chain library, chain providers |
-| [ContractsLibrary](https://github.com/input-output-hk/contracts-library-aiken) `@contracts-library/meshjs` | 0.2.0 | Deploying and reading our Settings instance |
+| [ContractsLibrary](https://github.com/input-output-hk/contracts-library-aiken) `@contracts-library/meshjs` | 0.2.0 | Deploying and reading our Settings instance; the agent's mandate wallet (smart wallet) |
 | [dotenv](https://github.com/motdotla/dotenv) | see `off-chain/package.json` | Off-chain reads `.env` files |
 | [Yaci DevKit](https://devkit.yaci.xyz) | 0.12.0 | Local devnet and integration test |
 | [cardano-init](https://github.com/input-output-hk/cardano-init) | — | Project scaffold (first commit) |
 | [Vite](https://vite.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) | see `frontend/package.json` | Dashboard |
 | [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons, `clsx`, `tailwind-merge`, Fontsource (Instrument Sans, Newsreader) | see `frontend/package.json` | Dashboard components and fonts |
 | [Vitest](https://vitest.dev) | see `package.json` files | Off-chain and dashboard tests |
-| [x402](https://github.com/coinbase/x402) `@x402/core`, `@x402/fetch`, `@x402/evm`, `@x402/express`, and [viem](https://viem.sh), [Express](https://expressjs.com) | 2.33.0, viem 2.58.11, Express 5.3.0 | Our x402 seller and the payer helper on Base Sepolia (`off-chain/src/base/`) |
+| [x402](https://github.com/coinbase/x402) `@x402/core`, `@x402/fetch`, `@x402/evm`, `@x402/express`, and [viem](https://viem.sh), [Express](https://expressjs.com) | 2.33.0, viem 2.58.11, Express 5.3.0 | Our x402 seller and the payer helper on Base Sepolia (`off-chain/src/base/`); the relayer pays with them, and Express serves the relayer's HTTP API |
+| The public x402 facilitator (`x402.org/facilitator`) | — | Settles the relayer's x402 payments on Base Sepolia |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) `@modelcontextprotocol/server` (and `@modelcontextprotocol/client` in tests and `stack-smoke`), [Zod](https://zod.dev) | 2.4.0, Zod 4.6.7 | MCP server over HTTP (`off-chain/src/mcp/`) |
+| [Hono](https://hono.dev) and `@hono/node-server` | 4.13.16, 1.19.19 | HTTP for the MCP server, the gateway and the stack runner |
+| Node's built-in `node:sqlite` | Node 24 | The gateway's voucher store (`gateway.db`) |
 
 The dashboard's CIP-30 wallet connection is written by hand
-(`frontend/src/wallet/`), with no wallet SDK. (D-17 in
-`docs/tech-decisions.md` still proposes `@meshsdk/react`; the code doesn't
-use it.)
+(`frontend/src/wallet/`), with no wallet SDK (D-17 in
+`docs/tech-decisions.md`).
 
-Chain data APIs, configured as providers but not yet called (#20, #44, #46):
-[Koios](https://koios.rest) and [Blockfrost](https://blockfrost.io) for the
-dashboard, [Demeter](https://demeter.run)'s Blockfrost-compatible API for
-off-chain.
+Chain data APIs: [Demeter](https://demeter.run)'s Blockfrost-compatible API
+for off-chain on preprod (the deploy in #16 went through it), and Yaci
+DevKit's on a devnet. [Koios](https://koios.rest) and
+[Blockfrost](https://blockfrost.io) are configured for the dashboard but not
+called yet (#44, #46).
 
 Planned, per [`docs/tech-decisions.md`](docs/tech-decisions.md), and not in the
 tree yet:
 
 | Name | Version | For | Tracked in |
 |---|---|---|---|
-| ContractsLibrary smart wallet | 0.2.0 | Agent mandate wallet | #4, #14 |
-| `@modelcontextprotocol/sdk` | — | MCP server for Claude | #19 |
 | [cardano-x402-facilitator](https://github.com/cardano-foundation/cardano-x402-facilitator) | — | x402 payments on Cardano, if it can pay a script with an inline datum (D-10, still open) | #8 |
 
 ## Demo setup: x402 API on Base Sepolia
@@ -446,7 +472,11 @@ just -f off-chain/Justfile stack-smoke                       # or: drive it end 
 3. The agent opens a prepaid tab from its wallet, makes six calls through the gateway, and one batched claim pays the provider.
 4. A purchase whose provider goes down is cancelled and the money comes back, with no payment on Base.
 
+On **preprod**, with no devnet running, the same two commands use the Cauce instance Juli deployed (`off-chain/deployments/preprod.json`): put `MNEMONIC` (the relayer's key) and `DEMETER_API_KEY` in `off-chain/.env.local`, and the stack funds three test wallets from the relayer wallet, launches the agent's wallet once (remembered in the gitignored `off-chain/.stack/`) and runs the same story. Each step takes a block or more (about 20 s, sometimes over a minute), so a run takes about 8 minutes, and the pool of that deployment changes for real.
+
 One purchase spends the API's price in test USDC (0.80 by default; `PRICE_USD` changes it). On a devnet, tabs last minutes, not hours, because a young devnet's time horizon is short.
+
+With a devnet running (`INDEXER_URL` set) the stack uses it; with none, it runs on the [preprod deployment](#deployed-scripts-preprod) (PR #78). Preprod needs `MNEMONIC` (the relayer's key named in the deployment) and `DEMETER_API_KEY` in `off-chain/.env.local`, plus `EVM_KEY_FILE`; the stack then funds the owner, agent and provider test wallets from the relayer wallet.
 
 ## Built during the hackathon
 
@@ -456,16 +486,27 @@ the hackathon:
 
 - The protocol specification in `spec/` and the plain-language tour in
   `docs/how-it-works.md`.
-- The `settlement`, `pool` and `share` validator skeletons and their shared
-  types (`on-chain/`), replacing the scaffold's gift-card example.
-- The off-chain bindings to those validators (`off-chain/src/contract.ts`).
+- The `settlement`, `pool` and `share` validators, their shared types and
+  their Aiken tests (`on-chain/`), replacing the scaffold's gift-card example.
+- The off-chain bindings and transaction builders for those validators
+  (`off-chain/src/contract.ts`, `settlement.ts`, `pool.ts`), the voucher
+  signing, and the agent's mandate wallet (`off-chain/src/mandate-wallet*.ts`).
 - Our Settings instance: on-chain reading and checks (`on-chain/lib/cauce/settings.ak`)
   and off-chain deploy and read-back (`off-chain/src/settings*.ts`).
+- The preprod deployment (`off-chain/src/deploy-cauce.ts`,
+  `off-chain/deployments/preprod.json`).
+- The x402 seller and payer on Base Sepolia (`off-chain/src/base/`), the
+  relayer (`off-chain/src/relayer/`), the API gateway
+  (`off-chain/src/gateway/`), the MCP server (`off-chain/src/mcp/`), the
+  stack runner (`off-chain/src/stack/`) and the test bench
+  (`off-chain/bench/`).
+- The off-chain devnet end-to-end tests (`off-chain/src/**/*.devnet.test.ts`,
+  `off-chain/bench/bench.devnet.test.ts`).
 - The `frontend/` dashboard: design system, Overview, Pool and API providers
   screens, their data adapters and sample data, and the CIP-30 wallet
   connection.
-- The `just frontend` recipe, the CI workflow, the switch to preprod, and
-  `docs/tech-decisions.md`.
+- The `just frontend` recipe, the CI workflow, the switch to preprod,
+  `docs/tech-decisions.md`, and the pitch in `docs/pitch/`.
 
 The scaffold's devnet component and `just` wiring were kept and adjusted.
 `git log 94e5669..HEAD` shows every change.

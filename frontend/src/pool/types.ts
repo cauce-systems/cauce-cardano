@@ -17,8 +17,9 @@ export interface PoolState {
   // "sample": invented numbers from the mock. "chain": read from the pool UTxO,
   // after checking its address and datum (spec/pool.md › Trust assumptions).
   source: "sample" | "chain";
-  // B: the pool asset at the pool address, the pool UTxO plus payouts waiting
-  // to be collected (the next pool transaction collects them).
+  // B: the pool asset in the pool UTxO. Cauce's held fees (below) are part of
+  // it. Payouts waiting at the pool address are not: only a relayer Rebalance
+  // collects them, and until then their price is still counted in O.
   cardanoLovelace: bigint;
   // O: `outside` in the pool datum, the relayer's balance on Base as last
   // reported. Counted in the share price, not redeemable until brought back.
@@ -27,6 +28,13 @@ export interface PoolState {
   outsideCapLovelace: bigint;
   // S: `shares` in the pool datum, the total in circulation.
   shares: bigint;
+  // F: `cauce_owed` in the pool datum, Cauce's fees held in the pool UTxO for
+  // the treasury. Not the shareholders': V = B + O - F (spec/pool.md, INV-P11).
+  cauceOwedLovelace: bigint;
+  // Payouts waiting at the pool address for the relayer to collect (released
+  // orders, closed tabs), when the adapter reads them. Informational: they
+  // enter B, and leave O, only when a Rebalance collects them.
+  payoutsLovelace?: bigint;
   // Pool fees earned since launch, when the adapter can tell. Not in the
   // datum: the chain adapter would sum release payouts, or leave it undefined.
   feesEarnedLovelace?: bigint;
@@ -38,7 +46,8 @@ export interface Position {
   shares: bigint;
   // floor(shares * V / S): what the shares are worth.
   valueLovelace: bigint;
-  // What a redemption could pay right now: capped by the Cardano balance B,
+  // What a redemption could pay right now: capped by what the pool can pay on
+  // Cardano (B less Cauce's fees and the pool UTxO's minimum, payableLovelace),
   // since redemptions are paid on Cardano only.
   redeemableNowLovelace: bigint;
 }
@@ -68,7 +77,7 @@ export interface PoolAdapter {
   // Burn `shares` for floor(m * V / S) of the pool asset, paid on Cardano.
   // Same lifecycle and errors as deposit. PoolRuleError also covers: more
   // shares than the wallet holds, the last share in circulation, a payout
-  // larger than the Cardano balance.
+  // larger than what the pool can pay on Cardano (payableLovelace).
   redeem(shares: bigint, wallet: Cip30Api): Promise<Submitted>;
 
   // Resolves when the transaction is on chain (the numbers can be refetched).

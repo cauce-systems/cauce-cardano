@@ -5,7 +5,7 @@
 import type { Cip30Api } from "../wallet/cip30";
 import { formatAda } from "./amounts";
 import { PoolBusyError, PoolRuleError } from "./errors";
-import { payoutForRedeem, poolValue, sharesForDeposit } from "./math";
+import { payableLovelace, payoutForRedeem, poolValue, sharesForDeposit } from "./math";
 import type { PoolAdapter, PoolState, Submitted } from "./types";
 
 const ADA = 1_000_000n;
@@ -16,6 +16,7 @@ export const SAMPLE_POOL: PoolState = {
   outsideLovelace: 9_600n * ADA,
   outsideCapLovelace: 15_000n * ADA,
   shares: 46_000n * ADA,
+  cauceOwedLovelace: 120n * ADA,
   feesEarnedLovelace: 2_000n * ADA,
 };
 
@@ -103,9 +104,9 @@ export function createMockPool({
       if (shares > held) throw new PoolRuleError("You don't hold that many shares.");
       if (shares >= pool.shares) throw new PoolRuleError("The last share in the pool can't be redeemed.");
       const paid = payoutForRedeem(pool, shares);
-      if (paid > pool.cardanoLovelace)
+      if (paid > payableLovelace(pool))
         throw new PoolRuleError(
-          `Only ${formatAda(pool.cardanoLovelace)} is on Cardano right now. Redeem fewer shares, or wait for the relayer to bring money back.`,
+          `Only ${formatAda(payableLovelace(pool))} can be paid on Cardano right now. Redeem fewer shares, or wait for the relayer to bring money back.`,
         );
       claimPool();
       return settle(() => {

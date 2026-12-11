@@ -42,8 +42,10 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
 
   const client = new Client({ name: "smoke", version: "1.0.0" }, { capabilities: {} });
   await client.connect(new StreamableHTTPClientTransport(new URL(stack.mcpUrl), { requestInit: { headers: { Authorization: `Bearer ${stack.mcpToken}` } } }));
+  // A purchase waits for the chain, and preprod takes minutes: the client's default 60 s isn't enough.
+  const callTimeout = stack.timing.buyWaitMs + stack.timing.settleWaitMs;
   const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const r = await client.callTool({ name, arguments: args });
+    const r = await client.callTool({ name, arguments: args }, { timeout: callTimeout });
     return { isError: Boolean(r.isError), text: (r.content as { text: string }[])[0]!.text, data: r.structuredContent as Record<string, any> | undefined };
   };
 
@@ -77,7 +79,7 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
   // ---- the pool's books
   say("The pool's value");
   let after = await stack.poolView();
-  for (let i = 0; i < 40 && (after.payouts > 0 || after.value === poolBefore.value); i++) {
+  for (const stop = Date.now() + stack.timing.settleWaitMs; Date.now() < stop && (after.payouts > 0 || after.value === poolBefore.value); ) {
     await sleep(3_000);
     after = await stack.poolView();
   }
@@ -92,10 +94,13 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
 
   // ---- cheap calls through a prepaid tab
   say("The agent makes cheap calls through a prepaid tab");
-  const opened = await call("open_tab", { apiId: "weather", balanceAda: 20, hours: 0.07 });
+  const opened = await call("open_tab", { apiId: "weather", balanceAda: 20, hours: stack.timing.tabHours.default });
   expect(!opened.isError, `open_tab works (${opened.text})`);
   const { tabs } = await fetchSettlement(stack.provider, stack.deployment);
-  expect(tabs.length === 1 && tabs[0]!.tab.payee === stack.providerAddress && tabs[0]!.tab.owner === stack.ownerAddress, "the tab pays the provider and belongs to the human owner");
+  expect(
+    tabs.some((t) => t.tab.payee === stack.providerAddress && t.tab.owner === stack.ownerAddress),
+    "the tab pays the provider and belongs to the human owner",
+  );
   prove(`Tab opened from the agent's wallet: ${opened.data!.balance}, ${opened.data!.pricePerCall} per call`);
   const calls = 6;
   for (let n = 1; n <= calls; n++) {
@@ -120,7 +125,14 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
   const ownerBefore = await stack.lovelaceAt(stack.ownerAddress);
   const failed = await call("buy", { quoteId: doomed.data!.quoteId });
   expect(failed.isError && /returned/.test(failed.text), `the failed purchase says the money came back (${failed.text})`);
-  const refunded = (await stack.lovelaceAt(stack.ownerAddress)) - ownerBefore;
+  // The server answers as soon as the relayer decides to cancel; the cancel itself is a transaction
+  // that takes a block or more, so wait for the money to show up.
+  let refunded = 0n;
+  for (const stop = Date.now() + stack.timing.settleWaitMs; Date.now() < stop; ) {
+    refunded = (await stack.lovelaceAt(stack.ownerAddress)) - ownerBefore;
+    if (refunded >= lock) break;
+    await sleep(3_000);
+  }
   expect(refunded === lock, `the whole lock came back (${refunded} vs ${lock})`);
   prove(`Provider down: the relayer cancelled at once and ${ada(refunded)} came back, with no payment on Base`);
 

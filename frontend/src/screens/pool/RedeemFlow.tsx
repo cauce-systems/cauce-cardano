@@ -3,6 +3,7 @@ import {
   formatAda,
   formatShares,
   maxRedeemable,
+  payableLovelace,
   parseShares,
   payoutForRedeem,
   sharesInputValue,
@@ -58,7 +59,7 @@ export function RedeemFlow({
       return setFieldError(`The last share in the pool can't be redeemed. Enter at most ${formatShares(max, 6)}`);
     if (parsed.value > max)
       return setFieldError(
-        `Only ${formatAda(pool.cardanoLovelace)} is on Cardano now. Enter at most ${formatShares(max, 6)}`,
+        `Only ${formatAda(payableLovelace(pool))} can be paid on Cardano now. Enter at most ${formatShares(max, 6)}`,
       );
     setFieldError(undefined);
     onOpenChange(false);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export const ROUTES = ["#/", "#/pool", "#/providers", "#/design"] as const;
+export const ROUTES = ["#/", "#/pool", "#/providers", "#/points", "#/design"] as const;
 export type Route = (typeof ROUTES)[number];
 
 // Hash routing: enough for a handful of screens, and works from any static

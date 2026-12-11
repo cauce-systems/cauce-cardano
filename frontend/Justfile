@@ -9,16 +9,27 @@
 _install:
     @if [ ! -d node_modules ] || [ package.json -nt node_modules ] || [ package-lock.json -nt node_modules ]; then npm ci --no-fund --no-audit --loglevel=error; fi
 
+# The pool screen builds its transactions with the off-chain library (D-02),
+# linked from ../off-chain (package.json). Build it, which also installs its
+# dependencies (the bundle resolves them from ../off-chain/node_modules), when
+# they or its dist/ are missing, or dist/ is older than its sources or the
+# blueprint, so this component still builds on its own. Without a blueprint the library says so and the pool screen shows
+# sample data (golden rule 2).
+_off-chain:
+    @if [ ! -d ../off-chain/node_modules ] || [ ! -f ../off-chain/dist/index.js ] || [ -n "$(find ../off-chain/src ../off-chain/package.json ../blueprint -newer ../off-chain/dist/index.js -type f 2>/dev/null | head -1)" ]; then just -f ../off-chain/Justfile build; fi
+
 # Type-check and build the static site into dist/.
-build: _install
+build: _install _off-chain
     @npm run --silent build
 
-test: _install
+# Unit tests. The chain adapter's contract test (src/pool/chain.devnet.test.ts)
+# also runs when ../.env names a devnet (`just -f devnet/Justfile dev`).
+test: _install _off-chain
     @npm run --silent test
 
 # Start the dashboard dev server on http://localhost:5173 (Ctrl-C to stop).
 # The top-level `just frontend` runs this.
-dev: _install
+dev: _install _off-chain
     npm run dev
 
 clean:

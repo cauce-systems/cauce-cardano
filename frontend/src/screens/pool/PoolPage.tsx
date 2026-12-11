@@ -188,8 +188,22 @@ function PoolMetrics({ pool }: { pool: PoolState }) {
         detail={pool.feesEarnedLovelace !== undefined ? `per share · ${formatAda(pool.feesEarnedLovelace)} fees earned` : "per share"}
         compact
       />
-      <Metric label="Pool value" value={formatAda(poolValue(pool), 0)} detail="On Cardano plus outside" compact />
-      <Metric label="On Cardano" value={formatAda(pool.cardanoLovelace, 0)} detail="Pays redemptions" compact />
+      <Metric
+        label="Pool value"
+        value={formatAda(poolValue(pool), 0)}
+        detail={pool.cauceOwedLovelace > 0n ? "On Cardano plus outside, less Cauce's fees" : "On Cardano plus outside"}
+        compact
+      />
+      <Metric
+        label="On Cardano"
+        value={formatAda(pool.cardanoLovelace, 0)}
+        detail={
+          pool.cauceOwedLovelace > 0n
+            ? `Pays redemptions · ${formatAda(pool.cauceOwedLovelace)} of it is Cauce's fees`
+            : "Pays redemptions"
+        }
+        compact
+      />
       <Metric
         label="Outside Cardano"
         value={formatAda(pool.outsideLovelace, 0)}

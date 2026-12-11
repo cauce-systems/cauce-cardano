@@ -10,6 +10,7 @@ import {
   Info,
   LayoutDashboard,
   Landmark,
+  Trophy,
   Plug,
   TriangleAlert,
   Wallet,
@@ -32,6 +33,7 @@ function icon(I: Lucide, base?: number, baseStroke = 1.75) {
 export const DashboardIcon = icon(LayoutDashboard)
 export const PoolIcon = icon(Landmark)
 export const ProvidersIcon = icon(Plug)
+export const PointsIcon = icon(Trophy)
 export const WalletIcon = icon(Wallet)
 export const DepositIcon = icon(ArrowDownToLine, 18)
 export const RedeemIcon = icon(ArrowUpFromLine, 18)

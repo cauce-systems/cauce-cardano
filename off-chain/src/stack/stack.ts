@@ -25,7 +25,7 @@ import { launchMandateWallet, type MandateWallet } from "../mandate-wallet-deplo
 import { DEMO_CAPS } from "../mandate-wallet.js";
 import { type ChainEnv, type ChainProvider, createProvider, resolveNetwork } from "../node.js";
 import type { CauceDeployment } from "../pool.js";
-import { MemoryLedger } from "../relayer/ledger.js";
+import { FileLedger, MemoryLedger } from "../relayer/ledger.js";
 import { usdToAtomic } from "../relayer/order.js";
 import { createIntake } from "../relayer/server.js";
 import { OrderBook, runLoop, wireRelayer } from "../relayer/wire.js";
@@ -80,19 +80,80 @@ export type Stack = {
   priceUsd: string;
   tabPriceLovelace: bigint;
   lovelacePerUsd: bigint;
+  /** "devnet" or "preprod": how long things take differs by orders of magnitude. */
+  label: "devnet" | "preprod";
+  timing: Timing;
   /** The pool as an investor sees it: value, shares, and what is waiting to be collected. */
   poolView(): Promise<{ value: bigint; shares: bigint; outside: bigint; cauceOwed: bigint; payouts: number; lovelace: bigint }>;
   lovelaceAt(address: string): Promise<bigint>;
   stop(): void;
 };
 
-export async function startStack(o: StackOptions): Promise<Stack> {
-  const say = o.say ?? (() => {});
-  const priceUsd = o.priceUsd ?? "0.80";
-  const tabPriceLovelace = o.tabPriceLovelace ?? ADA;
-  const lovelacePerUsd = o.lovelacePerUsd ?? 2_500_000n;
-  const mcpToken = o.mcpToken ?? randomBytes(16).toString("hex");
+/** What a chain needs before the services can run: Cauce deployed, the agent's wallet launched, funded wallets. */
+export type Provisioned = {
+  label: "devnet" | "preprod";
+  provider: ChainProvider;
+  network: NetworkInput;
+  chain: Chain;
+  deployment: CauceDeployment;
+  mandate: MandateWallet;
+  owner: MeshWallet;
+  agent: MeshWallet;
+  relayerWallet: MeshWallet;
+  providerWallet: MeshWallet;
+  /** Pays the fee of the gateway's claims. */
+  claimer: MeshWallet;
+  timing: Timing;
+  /** Keep the relayer's ledger in this file, so a restart doesn't forget what it paid. In memory when omitted. */
+  ledgerFile?: string;
+};
 
+/** Everything that is a matter of how fast the chain is. */
+export type Timing = {
+  /** How long an order has before the buyer may refund. */
+  orderTtlMs: number;
+  /** The relayer doesn't pay an order with less than this left. */
+  minMarginMs: number;
+  /** How long `buy` waits for the relayer before answering "pending". */
+  buyWaitMs: number;
+  /** How long a tab lasts when the agent doesn't say, and its limits, in hours. */
+  tabHours: { min: number; default: number; max: number };
+  /** The gateway refuses a tab expiring sooner than this. */
+  gatewayMinExpiryMs: number;
+  /** How long a smoke check waits for the pool's books, in ms. */
+  settleWaitMs: number;
+  /** The gateway's claim loop. */
+  claimEveryMs: number;
+  /** How long the relayer waits before it retries a release (an indexer may be a block behind the node). */
+  retryDelayMs: number;
+};
+
+export const DEVNET_TIMING: Timing = {
+  orderTtlMs: 5 * 60_000,
+  minMarginMs: 60_000,
+  buyWaitMs: 150_000,
+  // A young devnet's time horizon is short, so tabs there last minutes.
+  tabHours: { min: 0.01, default: 0.07, max: 0.2 },
+  gatewayMinExpiryMs: 30_000,
+  settleWaitMs: 120_000,
+  claimEveryMs: 15_000,
+  retryDelayMs: 3_000,
+};
+
+export const PREPROD_TIMING: Timing = {
+  // Blocks average 22 s and reach 100 s: a Release needs minutes of room.
+  orderTtlMs: 20 * 60_000,
+  minMarginMs: 6 * 60_000,
+  buyWaitMs: 10 * 60_000,
+  tabHours: { min: 3, default: 6, max: 48 },
+  gatewayMinExpiryMs: 2 * 60 * 60_000,
+  settleWaitMs: 8 * 60_000,
+  claimEveryMs: 60_000,
+  retryDelayMs: 20_000,
+};
+
+export async function provisionDevnet(o: StackOptions): Promise<Provisioned> {
+  const say = o.say ?? (() => {});
   const env: ChainEnv = { network: "preview", networkId: 0, provider: { kind: "yaci", url: o.indexerUrl, adminUrl: o.adminUrl }, mnemonic: [] };
   const provider = createProvider(env.provider);
   const network = await resolveNetwork(env, provider);
@@ -144,6 +205,21 @@ export async function startStack(o: StackOptions): Promise<Stack> {
     fund: 100n * ADA,
   });
 
+  return { label: "devnet", provider, network, chain, deployment, mandate, owner, agent, relayerWallet, providerWallet, claimer, timing: DEVNET_TIMING };
+}
+
+/** Start every service on a provisioned chain. */
+export async function startServices(p: Provisioned, o: Omit<StackOptions, "indexerUrl" | "adminUrl">): Promise<Stack> {
+  const say = o.say ?? (() => {});
+  const priceUsd = o.priceUsd ?? "0.80";
+  const tabPriceLovelace = o.tabPriceLovelace ?? ADA;
+  const lovelacePerUsd = o.lovelacePerUsd ?? 2_500_000n;
+  const mcpToken = o.mcpToken ?? randomBytes(16).toString("hex");
+  const { provider, network, chain, deployment, mandate, owner, agent, relayerWallet, providerWallet, claimer, timing } = p;
+  const lovelaceAt = async (address: string) =>
+    (await provider.fetchAddressUTxOs(address)).flatMap((u) => u.output.amount).filter((a) => a.unit === "lovelace").reduce((s, a) => s + BigInt(a.quantity), 0n);
+
+
   say("Starting the provider's x402 API (Base Sepolia) and its plain API behind the gateway");
   const merchant = privateKeyToAccount(generatePrivateKey()).address;
   const seller = createSeller({ payTo: merchant, price: `$${priceUsd}` }).listen(0);
@@ -159,7 +235,7 @@ export async function startStack(o: StackOptions): Promise<Stack> {
 
   say("Starting the relayer (it keeps the pool's books)");
   const book = new OrderBook();
-  const ledger = new MemoryLedger();
+  const ledger = p.ledgerFile ? new FileLedger(p.ledgerFile) : new MemoryLedger();
   const intake = createIntake(book, ledger).listen(o.ports?.relayer ?? 0);
   await new Promise((r) => intake.once("listening", r));
   const relayerUrl = `http://127.0.0.1:${(intake.address() as { port: number }).port}`;
@@ -170,8 +246,8 @@ export async function startStack(o: StackOptions): Promise<Stack> {
     evmPrivateKey: readFileSync(o.evmKeyFile, "utf8").trim() as `0x${string}`,
     book,
     ledger,
-    config: { maxPerOrder: usdToAtomic("2"), maxPerDay: usdToAtomic("10"), lovelacePerUsd, minMarginMs: 60_000, releaseAttempts: 3, retryDelayMs: 3_000 },
-    pool: { fundChunk: 10n * ADA },
+    config: { maxPerOrder: usdToAtomic("2"), maxPerDay: usdToAtomic("10"), lovelacePerUsd, minMarginMs: timing.minMarginMs, releaseAttempts: 3, retryDelayMs: timing.retryDelayMs },
+    pool: { fundChunk: p.label === "devnet" ? 10n * ADA : 3n * ADA },
     log: say,
   });
   const stopLoops = new AbortController();
@@ -186,13 +262,13 @@ export async function startStack(o: StackOptions): Promise<Stack> {
     store,
     routes: [{ id: "weather", upstream: upstreamUrl, priceLovelace: tabPriceLovelace, payee: providerAddress }],
     // Devnet: tabs are short (see below), so the gateway must serve ones that expire in minutes.
-    config: { minExpiryMs: 30_000 },
+    config: { minExpiryMs: timing.gatewayMinExpiryMs },
     log: say,
   });
   const gatewayServer = serve({ fetch: createGatewayApp(gateway).fetch, port: o.ports?.gateway ?? 0, hostname: "127.0.0.1" });
   await new Promise((r) => gatewayServer.once("listening", r));
   const gatewayUrl = `http://127.0.0.1:${(gatewayServer.address() as { port: number }).port}`;
-  void runClaimLoop(gateway, 15_000, stopLoops.signal, say);
+  void runClaimLoop(gateway, timing.claimEveryMs, stopLoops.signal, say);
 
   say("Starting the MCP server");
   const buyerAddress = await owner.getChangeAddress();
@@ -212,10 +288,9 @@ export async function startStack(o: StackOptions): Promise<Stack> {
       quotes: new QuoteStore(),
       relayer: relayerClient(relayerUrl),
       ...chainParts(wire),
-      // A devnet's time horizon is short, so tabs here last minutes, not hours.
-      tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: 0.01, defaultHours: 0.07, maxHours: 0.2 } }),
+      tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: timing.tabHours.min, defaultHours: timing.tabHours.default, maxHours: timing.tabHours.max } }),
       now: () => Date.now(),
-      config: { lovelacePerUsd, minPriceLovelace: 2n * ADA, quoteTtlMs: 120_000, orderTtlMs: 5 * 60_000, waitMs: 150_000, pollMs: 3_000 },
+      config: { lovelacePerUsd, minPriceLovelace: 2n * ADA, quoteTtlMs: 120_000, orderTtlMs: timing.orderTtlMs, waitMs: timing.buyWaitMs, pollMs: 3_000 },
     },
     mcpToken,
   );
@@ -247,6 +322,8 @@ export async function startStack(o: StackOptions): Promise<Stack> {
     priceUsd,
     tabPriceLovelace,
     lovelacePerUsd,
+    label: p.label,
+    timing,
     poolView: async () => {
       const pool = await fetchPool(provider, deployment);
       return { value: pool.value, shares: pool.datum.shares, outside: pool.datum.outside, cauceOwed: pool.datum.cauceOwed, payouts: pool.payouts.length, lovelace: pool.lovelace };
@@ -262,4 +339,9 @@ export async function startStack(o: StackOptions): Promise<Stack> {
       store.close();
     },
   };
+}
+
+/** A devnet stack: provision it from the faucet, then start the services. */
+export async function startStack(o: StackOptions): Promise<Stack> {
+  return startServices(await provisionDevnet(o), o);
 }

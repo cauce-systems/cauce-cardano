@@ -1,3 +1,4 @@
+import { type LeaderboardEntry, POINTS_MIN_PRICE, POINTS_OUTPUT_LOVELACE, pointsUnit, rankHolders } from "./points.js";
 import {
   deserializeAddress,
   type MeshWallet,
@@ -8,9 +9,10 @@ import {
   type UTxO,
 } from "@meshsdk/core";
 
+import { txWaitMs } from "./wait.js";
 import { inlineOnly, type TxStats } from "./mandate-wallet-deploy.js";
 import { lovelaceOf, type OrderDatum } from "./mandate-wallet.js";
-import type { ChainProvider } from "./node.js";
+import type { ChainProvider, ProviderConfig } from "./node.js";
 import {
   type CauceDeployment,
   type CauceParams,
@@ -74,7 +76,7 @@ export async function submitAndWait(
   chain: Chain,
   payer: MeshWallet,
   parts: PartEntry[],
-  timeoutMs = 90_000,
+  timeoutMs = txWaitMs(),
 ): Promise<TxResult> {
   const builder = new TxBuilder({ network: chain.network, provider: chain.provider });
   const built = await builder.build(parts, { payer });
@@ -97,8 +99,16 @@ export async function submitAndWait(
       if (left.length === 0) break;
       if (left.length < built.inputs.length) {
         partlySince ??= Date.now();
-        // Indexers show a block's spends together; give them a few seconds anyway.
-        if (Date.now() - partlySince > 20_000) {
+        // Indexers show a block's spends together; give them a few seconds anyway. On preprod each
+        // address can lag the others by much longer, so the patience grows with the wait we allow
+        // (a third of it, at least 20 s), and before giving up we ask the chain whether OUR
+        // transaction is there: the inputs' view is the thing that lags.
+        if (Date.now() - partlySince > Math.max(20_000, Math.floor(timeoutMs / 3))) {
+          const ours = await chain.provider.fetchTxInfo(built.txHash).then(
+            () => true,
+            () => false,
+          );
+          if (ours) break;
           const taken = built.inputs.find((i) => !left.includes(i));
           throw new BusyError(
             `Another transaction spent ${taken?.txHash}#${taken?.outputIndex} first, so ${built.txHash} never landed: retry`,
@@ -151,6 +161,37 @@ async function fetchSettings(provider: ChainProvider, settingsPolicy: string, ne
 export async function fetchSettlement(provider: ChainProvider, deployment: CauceDeployment) {
   const utxos = (await provider.fetchAddressUTxOs(deployment.settlementAddress)).map(inlineOnly);
   return readSettlementUtxos(utxos, deployment.settlementHash, deployment.networkId);
+}
+
+/**
+ * The points leaderboard (#30): who holds the most points now, read from the
+ * indexer's `assets/{unit}/addresses`. Points waiting inside orders at the
+ * settlement address are left out.
+ *
+ * Reads the endpoint itself rather than through MeshJS: Yaci Store numbers
+ * its pages from 0 and Blockfrost from 1, and MeshJS' YaciProvider asks for
+ * page 1 first, so it never sees the first page on a devnet.
+ */
+export async function fetchPointsLeaderboard(
+  source: ProviderConfig,
+  deployment: CauceDeployment,
+  fetchFn: typeof fetch = fetch,
+): Promise<LeaderboardEntry[]> {
+  const unit = pointsUnit(deployment.settlementHash);
+  const base = source.url.replace(/\/$/, "");
+  const first = source.kind === "yaci" ? 0 : 1;
+  const count = 100;
+  const holders: { address: string; quantity: string }[] = [];
+  for (let page = first; page < first + 100; page++) {
+    const res = await fetchFn(`${base}/assets/${unit}/addresses?page=${page}&count=${count}`);
+    // An asset nobody minted yet.
+    if (res.status === 404) break;
+    if (!res.ok) throw new Error(`Reading the points' holders failed: HTTP ${res.status}`);
+    const body = (await res.json()) as { address: string; quantity: string }[];
+    holders.push(...body);
+    if (body.length < count) break;
+  }
+  return rankHolders(holders, [deployment.settlementAddress]);
 }
 
 /** The pool UTxO, checked, and the payouts waiting at the pool address. */
@@ -228,13 +269,17 @@ export async function lockOrder(options: {
   buyer: MeshWallet;
   order: OrderDatum;
   lovelace: bigint;
+  /** Points the buyer puts in the order for a discount on Cauce's fee. */
+  points?: bigint;
 }): Promise<TxResult & { order: OutRef }> {
   const { chain, deployment } = options;
   const { settings } = await fetchSettings(chain.provider, deployment.settingsPolicy, deployment.networkId);
   const parts = lockParts({
     settlementAddress: deployment.settlementAddress,
+    settlementHash: deployment.settlementHash,
     order: options.order,
     lovelace: options.lovelace,
+    points: options.points,
     settings,
     now: Date.now(),
   });
@@ -246,13 +291,19 @@ export async function lockOrder(options: {
   return { ...tx, order: mine.utxo.input };
 }
 
-/** Release (relayer): the whole order to the pool. */
+/**
+ * Release (relayer): the whole order to the pool. Points (spec › Points): an
+ * order holding points is discounted and its points burned; otherwise, with
+ * `points: "auto"` (the default), the buyer earns points when the price is at
+ * least `POINTS_MIN_PRICE`. `true` always grants them, `false` never.
+ */
 export async function releaseOrder(options: {
   chain: Chain;
   deployment: CauceDeployment;
   relayer: MeshWallet;
   order: OutRef;
   baseTxHash: string;
+  points?: "auto" | boolean;
 }): Promise<TxResult> {
   const { chain, deployment } = options;
   const order = await findOrder(chain.provider, deployment, options.order);
@@ -264,9 +315,30 @@ export async function releaseOrder(options: {
     settings,
     baseTxHash: options.baseTxHash,
     now: Date.now(),
+    earn: await shouldEarn(options.points ?? "auto", order.order.price, options.relayer),
   });
   return submitAndWait(chain, options.relayer, parts);
 }
+
+/**
+ * Whether a release grants points. "auto": the order is big enough, and the
+ * relayer has room for the points' output (its minimum ADA) on top of the
+ * fee and collateral. The relayer has already paid on Base by now, so a
+ * release must never fail for want of the points' ADA: without the room, it
+ * releases without points.
+ */
+async function shouldEarn(points: "auto" | boolean, price: bigint, relayer: MeshWallet): Promise<boolean> {
+  if (points !== "auto") return points;
+  if (price < POINTS_MIN_PRICE) return false;
+  const lovelace = (await relayer.getUtxos())
+    .flatMap((u) => u.output.amount)
+    .filter((a) => a.unit === "lovelace")
+    .reduce((s, a) => s + BigInt(a.quantity), 0n);
+  return lovelace >= POINTS_OUTPUT_LOVELACE + RELEASE_HEADROOM;
+}
+
+/** Fee and collateral a release needs besides the points' output, with margin. */
+const RELEASE_HEADROOM = 10_000_000n;
 
 /** Refund (anyone, after the deadline): the whole order back to the buyer. */
 export async function refundOrder(options: {

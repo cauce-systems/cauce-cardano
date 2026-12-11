@@ -43,7 +43,7 @@ See `AGENTS.md`.
 | ID | Decision | Choice | Status |
 |---|---|---|---|
 | D-16 | MCP server | `@modelcontextprotocol/sdk` (TypeScript), stdio transport for Claude Desktop and Claude Code in the demo | Proposed |
-| D-17 | Dashboard | Vite and React with `@meshsdk/react` for CIP-30 wallets | Proposed |
+| D-17 | Dashboard | Vite and React. The CIP-30 wallet connection is written by hand (`frontend/src/wallet/cip30.ts`), with no wallet SDK: `@meshsdk/react` is still a beta, and the chain adapter can build transactions with `@meshsdk/core` through the `off-chain/` library (D-02) | Decided in #23 (PR #43) |
 
 ## Skills these decisions call for
 

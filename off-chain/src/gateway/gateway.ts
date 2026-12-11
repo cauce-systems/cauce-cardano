@@ -285,6 +285,17 @@ export class Gateway {
    * only the tabs it acted on or had to skip.
    */
   async claimDue(): Promise<ClaimOutcome[]> {
+    // One claim pass at a time: the background loop and a manual call both reach here, and two
+    // passes would build a claim from the same tab UTxO, so the second always loses the race.
+    this.claiming ??= this.claimPass().finally(() => {
+      this.claiming = undefined;
+    });
+    return this.claiming;
+  }
+
+  private claiming: Promise<ClaimOutcome[]> | undefined;
+
+  private async claimPass(): Promise<ClaimOutcome[]> {
     const { deps, config } = this;
     const out: ClaimOutcome[] = [];
     const records = deps.store.all();
