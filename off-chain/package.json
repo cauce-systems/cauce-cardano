@@ -35,7 +35,11 @@
     "deploy-settings": "tsx src/deploy-settings.ts deploy",
     "prebench": "npm run bundle-blueprint",
     "bench": "tsx bench/server.ts",
-    "check-settings": "tsx src/deploy-settings.ts check"
+    "check-settings": "tsx src/deploy-settings.ts check",
+    "predeploy-cauce": "npm run bundle-blueprint",
+    "deploy-cauce": "tsx src/deploy-cauce.ts deploy",
+    "precheck-cauce": "npm run bundle-blueprint",
+    "check-cauce": "tsx src/deploy-cauce.ts check"
   },
   "dependencies": {
     "@contracts-library/meshjs": "0.2.0",

@@ -49,3 +49,4 @@ on-chain/plutus.json
 off-chain/relayer-ledger.json
 # The test bench's saved instance per public network (off-chain/bench)
 off-chain/.bench/
+off-chain/deployments/devnet*.json
