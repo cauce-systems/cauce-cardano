@@ -186,7 +186,7 @@ passes. On Apple Silicon without Rosetta it runs Yaci's built-in node
 `off-chain/src/cauce.devnet.test.ts` (the release, the refund, the tab claim
 and close, and two pool tests) fail with `TimeTranslationPastHorizon`, so the
 devnet stage of `just test` fails there until PR #66 merges. With Rosetta, Yaci
-runs the real Cardano node and they pass.
+runs the real Cardano node instead.
 
 ### Quick start
 
