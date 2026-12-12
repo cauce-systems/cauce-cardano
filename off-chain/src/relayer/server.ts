@@ -32,11 +32,27 @@ export function createIntake(book: OrderBook, ledger: Ledger): Express {
     res.json({ registered: book.has(hash), entry: ledger.get(hash) ?? null });
   });
 
-  // What the relayer did, for the dashboard and for debugging.
-  // Read-only, so any page may read it (CORS for GET): the dashboard's stores screen shows the purchases.
+  // What the relayer did, for the dashboard and for debugging. No CORS: it holds every note, utxo and API answer.
   app.get("/status", (_req, res) => {
-    res.set("access-control-allow-origin", "*");
     res.json({ registered: book.size, ledger: ledger.all() });
+  });
+
+  // The one thing a web page may read (the dashboard's Stores screen, #93): orders whose response is a store
+  // receipt {store, sku, priceUsd, ...}, with only these fields. CORS for GET only; the value is fixed, so no Vary.
+  app.get("/public/store-orders", (_req, res) => {
+    res.set("access-control-allow-origin", "*");
+    res.json(
+      ledger.all().flatMap((e) => {
+        if (typeof e.response !== "string") return [];
+        try {
+          const r = JSON.parse(e.response) as Record<string, unknown>;
+          if (typeof r?.store !== "string" || typeof r.sku !== "string" || typeof r.priceUsd !== "string") return [];
+        } catch {
+          return [];
+        }
+        return [{ orderHash: e.orderHash, state: e.state, updatedAt: e.updatedAt, response: e.response }];
+      }),
+    );
   });
 
   return app;

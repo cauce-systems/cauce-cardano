@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -32,23 +32,52 @@ describe("publishing GATEWAY_URL in the root .env", () => {
 });
 
 describe("publishing several keys while the stack runs", () => {
-  it("writes STORES_URL and RELAYER_URL, then blanks both on exit", () => {
+  function run(body: (path: string, on: Record<string, () => void>) => void) {
     const dir = mkdtempSync(join(tmpdir(), "stack-env-"));
-    const handlers: (() => void)[] = [];
+    const on: Record<string, () => void> = {};
     const spy = vi.spyOn(process, "on").mockImplementation(((event: string, fn: () => void) => {
-      if (event === "exit") handlers.push(fn);
+      on[event] = fn;
       return process;
     }) as never);
     try {
-      const path = join(dir, ".env");
-      writeFileSync(path, "GATEWAY_URL=g\nSTORES_URL=\n");
-      publishEnvKeysWhileRunning({ STORES_URL: "http://s", RELAYER_URL: "http://r" }, path);
-      expect(readFileSync(path, "utf8")).toBe("GATEWAY_URL=g\nSTORES_URL=http://s\nRELAYER_URL=http://r\n");
-      handlers[0]!();
-      expect(readFileSync(path, "utf8")).toBe("GATEWAY_URL=g\nSTORES_URL=\nRELAYER_URL=\n");
+      body(join(dir, ".env"), on);
     } finally {
       spy.mockRestore();
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }
+
+  it("writes STORES_URL and RELAYER_URL, then blanks both on exit", () =>
+    run((path, on) => {
+      writeFileSync(path, "GATEWAY_URL=g\nSTORES_URL=\n");
+      publishEnvKeysWhileRunning({ STORES_URL: "http://s", RELAYER_URL: "http://r" }, path);
+      expect(readFileSync(path, "utf8")).toBe("GATEWAY_URL=g\nSTORES_URL=http://s\nRELAYER_URL=http://r\n");
+      on.exit!();
+      expect(readFileSync(path, "utf8")).toBe("GATEWAY_URL=g\nSTORES_URL=\nRELAYER_URL=\n");
+    }));
+
+  it("also blanks them on SIGHUP, then exits", () =>
+    run((path, on) => {
+      writeFileSync(path, "A=1\n");
+      publishEnvKeysWhileRunning({ STORES_URL: "http://s" }, path);
+      const exit = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+      try {
+        on.SIGHUP!();
+        expect(readFileSync(path, "utf8")).toBe("A=1\nSTORES_URL=\n");
+        expect(exit).toHaveBeenCalledWith(129);
+      } finally {
+        exit.mockRestore();
+      }
+    }));
+
+  it("writes atomically (no temp file left) and keeps the file's mode", () =>
+    run((path, on) => {
+      writeFileSync(path, "A=1\n");
+      chmodSync(path, 0o600);
+      publishEnvKeysWhileRunning({ STORES_URL: "http://s" }, path);
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      on.exit!();
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+      expect(readdirSync(dirname(path))).toEqual([".env"]);
+    }));
 });

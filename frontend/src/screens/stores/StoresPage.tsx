@@ -45,7 +45,13 @@ export function StoresPage({ adapter = storesAdapter }: { adapter?: StoresAdapte
             </Button>
           }
         >
-          {error}
+          {error} If the stack isn't running any more, restart it, or blank STORES_URL and RELAYER_URL in .env to see the sample data.
+        </Notice>
+      )}
+
+      {report && report.skipped > 0 && (
+        <Notice tone="warning" title="Some products are not shown">
+          {report.skipped} {report.skipped === 1 ? "product" : "products"} from the seller didn't pass the checks (a price or a count that isn't a plain number) and {report.skipped === 1 ? "is" : "are"} left out.
         </Notice>
       )}
 
@@ -62,6 +68,9 @@ export function StoresPage({ adapter = storesAdapter }: { adapter?: StoresAdapte
       {report?.stores.map((store) => (
         <Card key={store.storeId} title={store.name} actions={sample && <Badge tone="info">Sample data</Badge>}>
           <Catalog store={store} />
+          <p className="mt-3 mb-0 text-small text-ink-mid">
+            Sold counts every purchase from the store, also direct ones. Orders and revenue count only what went through the relayer.
+          </p>
         </Card>
       ))}
 

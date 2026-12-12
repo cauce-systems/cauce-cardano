@@ -12,6 +12,7 @@ export function storesAdapterContract(name: string, setup: () => Promise<StoresA
       expect(r.stores.length).toBeGreaterThan(0);
       expect(new Set(r.stores.map((s) => s.storeId)).size).toBe(r.stores.length);
       expect(r.asOf).toBeGreaterThan(0);
+      expect(Number.isSafeInteger(r.skipped) && r.skipped >= 0).toBe(true);
       expect(["sample", "live"]).toContain(r.source);
     });
 

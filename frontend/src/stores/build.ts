@@ -12,12 +12,13 @@ export interface CatalogStore {
 
 // Sales for a store that isn't in the catalog are left out: there is nothing to
 // show them under.
-export function buildReport(source: StoresReport["source"], asOf: number, catalog: readonly CatalogStore[], sales: readonly Purchase[]): StoresReport {
+export function buildReport(source: StoresReport["source"], asOf: number, catalog: readonly CatalogStore[], sales: readonly Purchase[], skipped = 0): StoresReport {
   const known = new Set(catalog.map((s) => s.storeId));
   const mine = sales.filter((p) => known.has(p.storeId)).sort((a, b) => b.at - a.at || a.orderHash.localeCompare(b.orderHash));
   return {
     source,
     asOf,
+    skipped,
     stores: catalog.map((s) => {
       const own = mine.filter((p) => p.storeId === s.storeId);
       return {

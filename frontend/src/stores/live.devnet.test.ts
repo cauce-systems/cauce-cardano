@@ -25,7 +25,7 @@ const choice = chooseStores({ storesUrl: env.STORES_URL, relayerUrl: env.RELAYER
 
 // A URL left behind by a stack that died is no reason to fail.
 const up = async (url: string) => fetch(url, { signal: AbortSignal.timeout(2_000) }).then((r) => r.ok, () => false);
-const running = choice.kind === "live" && (await up(`${choice.storesUrl}/stores`)) && (await up(`${choice.relayerUrl}/status`));
+const running = choice.kind === "live" && (await up(`${choice.storesUrl}/stores`)) && (await up(`${choice.relayerUrl}/public/store-orders`));
 
 describe.runIf(running)("against a running stack", () => {
   if (choice.kind === "live") storesAdapterContract("live (stack)", async () => createLiveStores({ storesUrl: choice.storesUrl, relayerUrl: choice.relayerUrl }));

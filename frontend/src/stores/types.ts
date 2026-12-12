@@ -5,8 +5,9 @@
 // Where the numbers come from (#93):
 //   - The catalog (products, price, stock left, units sold) is the store
 //     seller's `GET /stores`: live from its stock book.
-//   - A sale is a store order in the relayer's `GET /status` ledger, paid on
-//     Base: its `response` is the JSON receipt {store, sku, name, priceUsd}.
+//   - A sale is a store order in the relayer's `GET /public/store-orders` (the
+//     ledger's store orders only), paid on Base: its `response` is the JSON
+//     receipt {store, sku, name, priceUsd}.
 //
 // Money is dollars (USD), as the store sets its prices. Prices are decimal
 // strings ("0.90", at most 6 decimals); sums are micro-dollars (bigint), so
@@ -55,6 +56,8 @@ export interface StoresReport {
   source: "sample" | "live";
   // POSIX ms the report was read.
   asOf: number;
+  // Products the seller listed that did not pass the checks and are left out.
+  skipped: number;
   stores: StoreSummary[];
   // Newest first, at most RECENT_LIMIT, across all stores.
   purchases: Purchase[];

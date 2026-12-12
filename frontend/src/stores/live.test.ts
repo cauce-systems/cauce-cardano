@@ -39,7 +39,7 @@ function fake(parts: { stores?: () => unknown; status?: () => unknown; fail?: st
     calls.push(String(url));
     if (parts.fail && String(url).includes(parts.fail)) return new Response("nope", { status: 503 });
     if (String(url) === "http://seller/stores") return new Response(JSON.stringify((parts.stores ?? catalog)()));
-    if (String(url) === "http://relayer/status") return new Response(JSON.stringify((parts.status ?? (() => ({ registered: 8, ledger: ledger() })))()));
+    if (String(url) === "http://relayer/public/store-orders") return new Response(JSON.stringify((parts.status ?? ledger)()));
     return new Response("{}", { status: 404 });
   }) as unknown as typeof fetch;
   return { calls, adapter: createLiveStores({ storesUrl: "http://seller", relayerUrl: "http://relayer", fetch: f, now: () => NOW }) };
@@ -48,12 +48,12 @@ function fake(parts: { stores?: () => unknown; status?: () => unknown; fail?: st
 storesAdapterContract("live (in-memory seller and relayer)", async () => fake().adapter);
 
 describe("live stores", () => {
-  it("reads the seller's /stores and the relayer's /status, and says it is live", async () => {
+  it("reads the seller's /stores and the relayer's /public/store-orders, and says it is live", async () => {
     const { adapter, calls } = fake();
     const r = await adapter.getStores();
     expect(r.source).toBe("live");
     expect(r.asOf).toBe(NOW);
-    expect(calls.sort()).toEqual(["http://relayer/status", "http://seller/stores"]);
+    expect(calls.sort()).toEqual(["http://relayer/public/store-orders", "http://seller/stores"]);
   });
 
   it("counts paid and released orders of a store, not cancelled ones, other APIs' answers or unreadable responses", async () => {
@@ -68,7 +68,7 @@ describe("live stores", () => {
 
   it("keeps only the newest RECENT_LIMIT purchases but counts them all", async () => {
     const many = Array.from({ length: 30 }, (_, i) => entry(i + 1, "released", receipt("demo", "mug", "Mug", "0.90")));
-    const r = await fake({ status: () => ({ ledger: many }) }).adapter.getStores();
+    const r = await fake({ status: () => many }).adapter.getStores();
     expect(r.purchases).toHaveLength(20);
     expect(r.stores[0]!.orders).toBe(30);
     expect(r.stores[0]!.revenueMicroUsd).toBe(27_000_000n);
@@ -78,7 +78,7 @@ describe("live stores", () => {
     const evil = "<img src=x onerror=alert(1)>\u0007bell";
     const r = await fake({
       stores: () => [{ ...catalog()[0]!, name: evil, products: [{ sku: "a", name: evil, description: evil, priceUsd: "1", stock: 1, sold: 0 }] }],
-      status: () => ({ ledger: [entry(1, "released", receipt("demo", "a", evil, "1"))] }),
+      status: () => [entry(1, "released", receipt("demo", "a", evil, "1"))],
     }).adapter.getStores();
     expect(r.stores[0]!.name).toBe("<img src=x onerror=alert(1)> bell");
     expect(r.stores[0]!.products[0]!.name).not.toMatch(/\u0007/);
@@ -87,20 +87,32 @@ describe("live stores", () => {
 
   it.each([
     ["a catalog that is not a list", { stores: () => ({}) }],
-    ["a negative stock", { stores: () => [{ ...catalog()[0]!, products: [{ ...catalog()[0]!.products[0]!, stock: -1 }] }] }],
-    ["a fractional sold", { stores: () => [{ ...catalog()[0]!, products: [{ ...catalog()[0]!.products[0]!, sold: 1.5 }] }] }],
-    ["a stock sent as text", { stores: () => [{ ...catalog()[0]!, products: [{ ...catalog()[0]!.products[0]!, stock: "3" }] }] }],
-    ["a price that is not dollars", { stores: () => [{ ...catalog()[0]!, products: [{ ...catalog()[0]!.products[0]!, priceUsd: "1e3" }] }] }],
     ["a payTo that is not an address", { stores: () => [{ ...catalog()[0]!, payTo: "somewhere" }] }],
     ["a store listed twice", { stores: () => [catalog()[0], catalog()[0]] }],
-    ["a ledger that is not a list", { status: () => ({ ledger: "x" }) }],
-    ["a status that is not an object", { status: () => 7 }],
+    ["store orders that are not a list", { status: () => ({ ledger: [] }) }],
   ])("refuses %s", async (_name, parts) => {
     await expect(fake(parts).adapter.getStores()).rejects.toThrow();
   });
 
+  it("leaves out a bad product and counts it, but keeps the good ones", async () => {
+    const good = catalog()[0]!.products[0]!;
+    const r = await fake({
+      stores: () => [
+        { ...catalog()[0]!, products: [good, { ...good, sku: "a", stock: -1 }, { ...good, sku: "b", sold: 1.5 }, { ...good, sku: "c", stock: "3" }, { ...good, sku: "d", priceUsd: "1e3" }, "junk"] },
+      ],
+    }).adapter.getStores();
+    expect(r.stores[0]!.products.map((p) => p.sku)).toEqual(["mug"]);
+    expect(r.skipped).toBe(5);
+    expect((await fake().adapter.getStores()).skipped).toBe(0);
+  });
+
+  it("counts a purchase whose release never landed (lost): Base was paid", async () => {
+    const r = await fake({ status: () => [entry(1, "lost", receipt("demo", "mug", "Mug", "0.90"))] }).adapter.getStores();
+    expect(r.stores[0]!.orders).toBe(1);
+  });
+
   it("throws when the seller or the relayer doesn't answer", async () => {
     await expect(fake({ fail: "/stores" }).adapter.getStores()).rejects.toThrow(/503/);
-    await expect(fake({ fail: "/status" }).adapter.getStores()).rejects.toThrow(/503/);
+    await expect(fake({ fail: "/public/store-orders" }).adapter.getStores()).rejects.toThrow(/503/);
   });
 });
