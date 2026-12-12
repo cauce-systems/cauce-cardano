@@ -7,7 +7,7 @@
   README.md, off-chain/src (points.ts, stack/stack.ts) and GitHub (status). Two exceptions: the
   yield scenario's inputs, labeled as assumptions, and slide 4's category
   scores, from the hackathon kickoff deck.
-  No issue or PR numbers on the slides: they are for the jury.
+  No issue or PR numbers on the slides: they are for a general audience.
   Colors follow frontend/src/ui/tokens.css; the mark is CauceMark from
   frontend/src/ui/Logo.tsx.
 -->
@@ -190,7 +190,7 @@
       <tr><td><b>Governed fees and caps</b></td><td>Everyone</td><td>Fees and caps on-chain, 3% ceiling, changes after a delay</td><td>ContractsLibrary Settings</td><td><span class="badge b-ok">On preprod</span></td></tr>
     </table>
   </div>
-  <p class="small" style="margin-top:12px">On preprod means it has run there (slide 14). The off-chain services aren't hosted: one command starts them locally, against a devnet or preprod. <b>Chains:</b> Base only today; another chain needs a spec change. <b>x402:</b> on Base we use the standard flow. On Cardano ours is a custom one: we read the chain instead of using the Cardano facilitator, which by its docs can't verify a smart-wallet payment as shipped.</p>
+  <p class="small" style="margin-top:12px">On preprod means it has run there (slide 14). The dashboard and the stack are also hosted on preprod and Base Sepolia; one command starts them locally, against a devnet or preprod. <b>Chains:</b> Base only today; another chain needs a spec change. <b>x402:</b> on Base we use the standard flow. On Cardano ours is a custom one: we read the chain instead of using the Cardano facilitator, which by its docs can't verify a smart-wallet payment as shipped.</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/ · docs/tech-decisions.md · 3</span></div>
 </section>
 
@@ -382,7 +382,7 @@
     <div class="card" style="padding:16px 20px"><h3 style="font-size:17px">A tab</h3><p class="body" style="font-size:15px">A <b>20 ADA</b> tab and six calls at 1 ADA each, with no transaction per call. The gateway claimed in the background.</p></div>
     <div class="card" style="padding:16px 20px"><h3 style="font-size:17px">A failed purchase</h3><p class="body" style="font-size:15px">With the API down, the relayer <b>cancelled at once</b> and the money came back. Nothing was spent.</p></div>
   </div>
-  <p class="small" style="margin:10px 0 14px">Run by Claude Code through our MCP server on a Cardano devnet, with test USDC on Base Sepolia. On preprod the same stack made five full purchases, tabs with batched claims, and refunds, on our previous preprod deployment (slide 14). The early cancel isn't proven end to end there yet.</p>
+  <p class="small" style="margin:10px 0 14px">Run by Claude Code through our MCP server on a Cardano devnet, with test USDC on Base Sepolia. On preprod the same stack made five full purchases, tabs with batched claims, and refunds, on preprod (slide 14), and an early cancel there returned the whole lock to the buyer.</p>
   <div class="grid g2" style="gap:24px">
     <div>
       <div class="shot" style="height:215px"><img src="img/pool.png" alt="Pool screen reading preprod"></div>
@@ -390,7 +390,7 @@
     </div>
     <div>
       <div class="shot" style="height:215px"><img src="img/providers.png" alt="API providers screen, sample data"></div>
-      <p class="small" style="margin-top:10px"><b>API providers</b> <span class="mono">#/providers</span> <span class="badge b-info" style="margin-left:4px">Sample data here</span><br>Reads a running gateway, checked against the tabs on-chain. Shown with real data on a devnet, not yet on preprod.</p>
+      <p class="small" style="margin-top:10px"><b>API providers</b> <span class="mono">#/providers</span> <span class="badge b-ok" style="margin-left:4px">Live from preprod</span><br>Reads the hosted gateway, checked against the tabs on-chain.</p>
     </div>
   </div>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>just -f off-chain/Justfile stack · just frontend · 11</span></div>
@@ -434,35 +434,33 @@
 
 <!-- 14. Status and roadmap -->
 <section class="slide">
-  <p class="kicker">Status on Dec 11, 2026 · testnets only</p>
+  <p class="kicker">Status on Dec 12, 2026 · testnets only</p>
   <h2 style="margin-bottom:20px">Purchases and tabs have run on preprod and Base Sepolia.</h2>
   <div class="grid" style="grid-template-columns:1.25fr 1fr; gap:24px">
     <div class="tcard" style="align-self:start">
       <table class="tight snug" style="font-size:14.5px">
         <tr><th>Works today</th><th></th></tr>
         <tr><td><span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span> and Settings, with Aiken tests for every path</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Relayer: pays on Base, releases, keeps the pool's books</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
-        <tr><td>Gateway charging through the tab and MCP server for Claude</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
+        <tr><td>Relayer: pays on Base, releases, keeps the pool's books</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Gateway charging through the tab and MCP server for Claude</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>Agent's mandate wallet: caps and an allow-list</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
         <tr><td>Loyalty points: mint, discount, burn, leaderboard</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>Pool screen reading the chain</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Providers screen reading the gateway</td><td><span class="badge b-info">On a devnet</span></td></tr>
+        <tr><td>Providers screen reading the gateway</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Stores: CSV and WooCommerce catalogs, a product bought end to end</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>End-to-end tests of the full flow; one-command stack</td><td><span class="badge b-ok">Done</span></td></tr>
       </table>
     </div>
     <div class="tcard" style="align-self:start">
       <table class="tight snug" style="font-size:14.5px">
         <tr><th>Pending</th></tr>
-        <tr><td>Full flow re-run on the current preprod instance</td></tr>
-        <tr><td>Deposit and redeem on preprod from the dashboard, confirmed with a browser wallet</td></tr>
-        <tr><td>Providers screen with real preprod data</td></tr>
-        <tr><td>Early cancel of a failed purchase, end to end on preprod (passes on a devnet)</td></tr>
+        <tr><td>Closing a tab and paying the treasury, on preprod (they pass on a devnet)</td></tr>
         <tr><td>A stolen agent key can still refund wallet money to itself, within the caps</td></tr>
       </table>
     </div>
   </div>
-  <p class="small" style="margin-top:12px">* On our previous preprod deployment. We redeployed the same day to add loyalty points, and these three haven't been re-run on the new one, which has run two deposits, a refund, and the points test of slide 7.</p>
-  <p class="small" style="margin-top:8px"><b>After the hackathon:</b> DAO governance of Settings; more x402 chains beyond Base (a spec change); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; agent reputation built on settled purchases (a new contract version: orders don't name the agent today); store catalogs; possibly a stablecoin later (a new contract version).</p>
+  <p class="small" style="margin-top:12px">* On our previous preprod deployment; not re-run on the current one, which has run deposits and redemptions from the dashboard with a browser wallet, a refund, purchases and the points test of slide 7.</p>
+  <p class="small" style="margin-top:8px"><b>After the hackathon:</b> DAO governance of Settings; more x402 chains beyond Base (a spec change); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; agent reputation built on settled purchases (a new contract version: orders don't name the agent today); possibly a stablecoin later (a new contract version).</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Addresses and transactions: README › Deployed scripts · 14</span></div>
 </section>
 
