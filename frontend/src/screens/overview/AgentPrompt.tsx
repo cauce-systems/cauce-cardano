@@ -8,7 +8,7 @@ export const AGENT_PROMPT_ID = "start-with-your-agent";
 // stack first, and the text says so.
 export function AgentPrompt({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
-    <section id={AGENT_PROMPT_ID} aria-label="Start with your agent" className="glass scroll-mt-24 rounded-2xl">
+    <section id={AGENT_PROMPT_ID} aria-label="Start with your agent" className="glass rounded-2xl">
       <h2 className="m-0">
         <button
           type="button"

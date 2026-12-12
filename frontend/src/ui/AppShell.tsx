@@ -30,10 +30,15 @@ export function AppShell({
   const main = useRef<HTMLElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
 
-  // A new screen starts at its top, with the menu closed.
+  // A new screen starts at its top, with the menu closed. Focus goes to it, so
+  // the keyboard doesn't stay on a link that is gone. Not on the first load.
+  const shown = useRef(current)
   useEffect(() => {
+    if (shown.current === current) return
+    shown.current = current
     setOpen(false)
     window.scrollTo(0, 0)
+    requestAnimationFrame(() => main.current?.focus({ preventScroll: true }))
   }, [current])
 
   // While the panel covers the page: Escape closes it, the page behind doesn't
@@ -64,6 +69,7 @@ export function AppShell({
       {/* Not a plain #main link: the hash is the route. */}
       <button
         type="button"
+        hidden={open}
         onClick={() => main.current?.focus()}
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-border"
       >

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { chain } from "../../env";
+import { poolSource } from "../../pool";
 import { buttonStyles, cn, EscrowIcon, ExpandIcon, NextIcon } from "../../ui";
 import { AGENT_PROMPT_ID, AgentPrompt } from "./AgentPrompt";
 import { ANSWERS, AUDIENCES, FAQ, STEPS } from "./content";
@@ -141,7 +142,9 @@ export function OverviewPage() {
       <section className="grid justify-items-center rounded-2xl glass px-4 py-12 text-center wide:py-16">
         <h2 className="heading-3 m-0 max-w-[680px]">See what agents are paying into</h2>
         <p className="body-3 mt-4 mb-0 max-w-[560px] text-ink-mid">
-          The pool, its shares and its fees, read from {chain.label}. Connect a test wallet to deposit or redeem.
+          {poolSource === "chain"
+            ? `The pool, its shares and its fees, read from ${chain.label}. Connect a test wallet to deposit or redeem.`
+            : "The pool, its shares and its fees, with sample data. Try a deposit or a redemption."}
         </p>
         <Actions className="mt-8 justify-center" onAgent={toPrompt} />
       </section>

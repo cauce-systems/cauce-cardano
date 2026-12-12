@@ -101,7 +101,7 @@ export function ProvidersPage({ adapter = providersAdapter }: { adapter?: Provid
       )}
 
       {current && (
-        <div ref={detailRef} className="scroll-mt-4">
+        <div ref={detailRef}>
           <ProviderDetailCard adapter={adapter} id={current} cauceFeeBps={report?.cauceFeeBps ?? 0} sample={sample} />
         </div>
       )}

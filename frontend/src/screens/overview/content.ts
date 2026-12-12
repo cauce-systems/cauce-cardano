@@ -9,14 +9,14 @@ export const REPO_URL = "https://github.com/cauce-systems/cauce-cardano";
 export const AGENT_PROMPT = `Set up Cauce on this computer so you can buy API calls and pay for them in ADA.
 
 1. Clone ${REPO_URL} and follow "Run the whole stack" in its README, on a local devnet.
-2. Ask me for the path to a file with a Base Sepolia key that holds test USDC. Never ask me to paste the key, and never print it.
+2. Ask me for the path to a file with a throwaway Base Sepolia key that only holds test funds. Never ask me to paste the key, and never print it.
 3. Start the devnet, then the stack, and connect to the MCP server with the command it prints. Tell me if I need to restart you.
 4. Search Cauce for a weather API, get a quote in ADA and show me the total.
 5. Buy it only after I say yes. Then show me the answer and the transaction.`;
 
 export const AGENT_STEPS = [
   "It finds an API and quotes the price in ADA",
-  "It asks you before it buys",
+  "The prompt tells it to ask before it buys",
   "Its wallet has limits: 51\u00a0ADA a purchase, 250\u00a0ADA every 30 days",
 ] as const;
 
@@ -67,7 +67,7 @@ export const STEPS = [
   },
   {
     title: "The relayer pays the API",
-    body: "It pays in USDC on Base, from money the pool put there. The agent never needs USDC.",
+    body: "It pays in USDC on Base and the pool fronts the money. The agent never needs USDC.",
   },
   {
     title: "The pool is repaid",
@@ -96,7 +96,7 @@ export const AUDIENCES = [
     icon: PointsIcon,
     who: "For buyers",
     title: "Earn loyalty points",
-    body: "Orders of 10\u00a0ADA or more earn 1 point per ADA. Each point takes 0.005\u00a0ADA off a later fee.",
+    body: "Orders of 10\u00a0ADA or more earn 1 point per ADA. Each point takes 0.005\u00a0ADA off a later fee. The demo stops at 5\u00a0ADA an order, so it earns none yet.",
     href: "#/points",
     link: "See the leaderboard",
   },
@@ -105,7 +105,7 @@ export const AUDIENCES = [
 export const FAQ = [
   {
     q: "What can an agent buy with Cauce?",
-    a: "Calls to APIs that speak x402 and take USDC on Base. That is our first market. The agent pays in ADA and the relayer pays the API in USDC.",
+    a: "Calls to APIs that speak x402 and take USDC on Base. That is our first market. The agent pays in ADA and the relayer pays the API in USDC. Today an agent buys from the services listed in our demo catalog, on test networks.",
   },
   {
     q: "What happens if a payment fails?",
@@ -117,7 +117,7 @@ export const FAQ = [
   },
   {
     q: "What does it cost?",
-    a: "On an order, the agent pays 1% to the pool and 1% to Cauce on top of the price. On a tab, 1% of each claim goes to Cauce. The contracts reject any fee above 3%.",
+    a: "On an order, the agent pays 1% to the pool and 1% to Cauce on top of the price. On a tab, 1% of each claim goes to Cauce, and closing one can cost its owner up to 1.5\u00a0ADA when little was spent. The contracts reject any fee above 3%.",
   },
   {
     q: "Where does the return for investors come from?",
@@ -125,7 +125,7 @@ export const FAQ = [
   },
   {
     q: "What do I have to trust?",
-    a: "The relayer, to report its payments on Base honestly. Each release carries the Base transaction hash, so anyone can check it. Replacing that trust with an oracle or a light client is future work.",
+    a: "The relayer, to report its payments on Base honestly. Each release carries the Base transaction hash, so anyone can check it. In this demo there is no bridge: the USDC on Base comes from a test faucet, and the pool keeps the books. Replacing that trust with an oracle or a light client is future work.",
   },
   {
     q: "Does this use real money?",

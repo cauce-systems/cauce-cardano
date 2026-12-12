@@ -215,8 +215,9 @@ just frontend
   and dashboard tests (vitest), and the devnet stage: the scaffold's smoke
   test and the off-chain devnet end-to-end suites, on a throwaway devnet.
 - `just frontend` starts the dashboard at http://localhost:5173. Open
-  `#/pool` and `#/providers` from the menu. Both screens show a
-  **Sample data** badge: they don't read the chain yet (#44, #46). It needs
+  `#/pool` and `#/providers` from the menu. The pool is read from
+  preprod; the providers show a **Sample data** badge until a gateway is
+  connected (#46). It needs
   no key (it uses Koios); to use your own preprod Blockfrost key, copy
   `frontend/.env.example` to `frontend/.env.local` and set
   `VITE_BLOCKFROST_PROJECT_ID`.

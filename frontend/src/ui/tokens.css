@@ -14,7 +14,6 @@
   --color-ink-soft: #a7aeaa;
   --color-ground: #f6f7f5;
   --color-surface: #ffffff;
-  --color-surface-alt: #fafbfa;
   --color-rule: #e3e7e4;
   --color-rule-strong: #cdd3cf;
   /* The one accent. */
@@ -173,6 +172,8 @@
 }
 
 @layer base {
+  /* What is scrolled to, or focused, clears the floating menu. */
+  html { scroll-padding-top: 5.5rem; }
   body {
     background: var(--color-ground);
     color: var(--color-ink);
@@ -307,7 +308,6 @@
     --color-ink-soft: #6e6e73;
     --color-ground: #000000;
     --color-surface: #181818;
-    --color-surface-alt: #272727;
     --color-rule: #38383a;
     --color-rule-strong: #48484a;
     --color-accent: #6fb597;
@@ -344,7 +344,6 @@
   --color-ink-soft: #6e6e73;
   --color-ground: #000000;
   --color-surface: #181818;
-  --color-surface-alt: #272727;
   --color-rule: #38383a;
   --color-rule-strong: #48484a;
   --color-accent: #6fb597;

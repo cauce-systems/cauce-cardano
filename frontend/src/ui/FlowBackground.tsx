@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 // Slow green currents behind every screen: contour lines of a moving
 // height field, like a riverbed seen from above ('cauce'). It is decoration:
@@ -73,6 +73,8 @@ function program(gl: WebGL2RenderingContext): WebGLProgram | undefined {
 
 export function FlowBackground() {
   const ref = useRef<HTMLCanvasElement>(null)
+  // Goes up when the browser gives the GPU back after a reset: set up again.
+  const [restored, setRestored] = useState(0)
 
   useEffect(() => {
     const canvas = ref.current
@@ -128,6 +130,15 @@ export function FlowBackground() {
       else if (!document.hidden) frame = requestAnimationFrame(tick)
     }
 
+    // Without preventDefault the browser never restores it.
+    const onLost = (e: Event) => {
+      e.preventDefault()
+      cancelAnimationFrame(frame)
+    }
+    const onRestored = () => setRestored((n) => n + 1)
+    canvas.addEventListener('webglcontextlost', onLost)
+    canvas.addEventListener('webglcontextrestored', onRestored)
+
     start()
     reduced.addEventListener('change', start)
     dark.addEventListener('change', start)
@@ -135,6 +146,8 @@ export function FlowBackground() {
     document.addEventListener('visibilitychange', start)
     return () => {
       cancelAnimationFrame(frame)
+      canvas.removeEventListener('webglcontextlost', onLost)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
       reduced.removeEventListener('change', start)
       dark.removeEventListener('change', start)
       window.removeEventListener('resize', start)
@@ -142,7 +155,7 @@ export function FlowBackground() {
       gl.deleteBuffer(buffer)
       gl.deleteProgram(p)
     }
-  }, [])
+  }, [restored])
 
   return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 size-full text-accent" />
 }
