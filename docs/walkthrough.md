@@ -1,4 +1,4 @@
-# For the judges: a 10-minute tour
+# A 10-minute tour
 
 Cauce lets an AI agent pay for an API that charges USDC on Base, using ADA on Cardano. This page is the
 shortest way to check that it works. Everything below ran on **Cardano preprod** and **Base Sepolia**
@@ -8,14 +8,14 @@ shortest way to check that it works. Everything below ran on **Cardano preprod**
 |---|---|
 | Dashboard (live, preprod data) | https://frontend-production-9e008e46.up.railway.app |
 | Stack behind it (relayer, stores, gateway, MCP) | https://backend-production-bdf6744c.up.railway.app |
-| Full README | [README.md](README.md) |
+| Full README | [README.md](../README.md) |
 
 ## Minute 0–2: the idea
 
 An agent wants a paid API that speaks [x402](https://www.x402.org) and takes USDC on Base. The agent holds ADA.
 It locks the price in a Cardano validator. A relayer pays the API on Base from a liquidity pool. The validator
-then releases the agent's ADA to the pool. Read [How it works](README.md#how-it-works) (one screen) and, if you
-want the why, [Why Cardano](README.md#why-cardano).
+then releases the agent's ADA to the pool. Read [How it works](../README.md#how-it-works) (one screen) and, if you
+want the why, [Why Cardano](../README.md#why-cardano).
 
 The difference from other x402 projects: we do not pay inside Cardano. We open the APIs that charge on Base
 to an agent that lives on Cardano.
@@ -33,7 +33,7 @@ Open the dashboard and look at, in this order:
 ## Minute 5–7: one purchase, on both chains
 
 On Dec 12 2026 an agent, through the MCP server, searched the store for a mug, got a quote in ADA and bought
-it. We ran it with [`hosted-e2e.ts`](off-chain/src/stack/hosted-e2e.ts) against the hosted backend. Check each
+it. We ran it with [`hosted-e2e.ts`](../off-chain/src/stack/hosted-e2e.ts) against the hosted backend. Check each
 step yourself:
 
 | Step | Evidence |
@@ -50,19 +50,19 @@ dashboard's Stores screen under "Latest purchases".
 ## Minute 7–9: what you should doubt, and what we did about it
 
 The first question is trust: the relayer reports the payments, and the pool trusts the operator. The README's
-[Security](README.md#security) section answers it, in this order:
+[Security](../README.md#security) section answers it, in this order:
 
-- [Trust in the relayer](README.md#trust-in-the-relayer): what a dishonest relayer can and cannot do.
-- [Refunds after the deadline](README.md#refunds-after-the-deadline): if the relayer does not report, anyone can
+- [Trust in the relayer](../README.md#trust-in-the-relayer): what a dishonest relayer can and cannot do.
+- [Refunds after the deadline](../README.md#refunds-after-the-deadline): if the relayer does not report, anyone can
   run the refund and the buyer's money goes back.
-- [Caps](README.md#caps): fees and limits live in an on-chain Settings instance; a change waits one hour, and its
+- [Caps](../README.md#caps): fees and limits live in an on-chain Settings instance; a change waits one hour, and its
   administrator can close it at once.
-- [Exchange rate risk](README.md#exchange-rate-risk): the pool holds ADA and the relayer pays USDC, so investors
+- [Exchange rate risk](../README.md#exchange-rate-risk): the pool holds ADA and the relayer pays USDC, so investors
   carry the ADA/USD price between quote and settlement. What bounds it today and what does not.
-- [What each validator checks](README.md#what-each-validator-checks): the three validators, one line per action.
+- [What each validator checks](../README.md#what-each-validator-checks): the three validators, one line per action.
 
-The README's [Security](README.md#security) opening lists the known limits (unaudited contracts, no real bridge,
-a single trusted relayer), and [What works today](README.md#what-works-today) says what runs and what is pending.
+The README's [Security](../README.md#security) opening lists the known limits (unaudited contracts, no real bridge,
+a single trusted relayer), and [What works today](../README.md#what-works-today) says what runs and what is pending.
 The x402 payer signs at most the order's own amount, and never above the per-order cap ($2 in the stack).
 
 ## Minute 9–10: run it yourself
@@ -77,6 +77,6 @@ To repeat the hosted purchase you need the backend's MCP token, which the team h
 `MCP_TOKEN=… npx tsx off-chain/src/stack/hosted-e2e.ts https://backend-production-bdf6744c.up.railway.app mug`
 (from `off-chain/`; it spends test money).
 
-Where to look in the code: validators in [`on-chain/validators/`](on-chain/validators) with their spec in
-[`spec/`](spec); the relayer in [`off-chain/src/relayer/`](off-chain/src/relayer); the MCP server in
-[`off-chain/src/mcp/`](off-chain/src/mcp); how it is hosted in [`deploy/`](deploy).
+Where to look in the code: validators in [`on-chain/validators/`](../on-chain/validators) with their spec in
+[`spec/`](../spec); the relayer in [`off-chain/src/relayer/`](../off-chain/src/relayer); the MCP server in
+[`off-chain/src/mcp/`](../off-chain/src/mcp); how it is hosted in [`deploy/`](../deploy).
