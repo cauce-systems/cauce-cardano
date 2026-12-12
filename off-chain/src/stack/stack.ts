@@ -20,7 +20,7 @@ import { type Chain, fetchPool, launchCauce } from "../cauce-deploy.js";
 import { SqliteTabStore } from "../gateway/store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "../gateway/wire.js";
 import { parseCatalog } from "../mcp/catalog.js";
-import { type ParsedStore, parseStoreCsv, storeFromProducts } from "../mcp/store.js";
+import { type ParsedStore, type StoreProduct, parseStoreCsv, storeFromProducts } from "../mcp/store.js";
 import { QuoteStore } from "../mcp/quotes.js";
 import { createMcpApp } from "../mcp/server.js";
 import { chainParts, relayerClient, tabsContext } from "../mcp/wire.js";
@@ -54,6 +54,8 @@ export type StackOptions = {
   mcpToken?: string;
   /** The store that sells through the x402 seller: its id and CSV catalog (default: stores/demo-store.csv as "demo"). */
   store?: { storeId: string; csvFile: string };
+  /** More stores sold by the same seller, from products already imported (e.g. a WooCommerce shop). payTo defaults to the demo store's. */
+  extraStores?: { storeId: string; products: StoreProduct[]; payTo?: string }[];
   /** Keep the store's stock in this file (under .stack/), so a restart doesn't resell. In memory when omitted. */
   stockFile?: string;
   /** Progress lines while the stack is being built, and from the relayer and gateway afterwards. */
@@ -81,6 +83,8 @@ export type Stack = {
   /** The CSV store the seller also sells, and its stock. */
   store: ParsedStore;
   storeStock: StockBook;
+  /** The imported stores sold next to it (empty unless asked for). */
+  extraStores: ParsedStore[];
   mcpUrl: string;
   mcpToken: string;
   gatewayUrl: string;
@@ -235,16 +239,25 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   const storeSpec = o.store ?? { storeId: "demo", csvFile: fileURLToPath(new URL("../../stores/demo-store.csv", import.meta.url)) };
   const csvText = readFileSync(storeSpec.csvFile, "utf8");
   const storeStock = new StockBook(o.stockFile ? { file: o.stockFile } : {});
+  const extras = (o.extraStores ?? []).map((e) => {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(e.storeId) || e.storeId.length > 32) throw new Error(`The store id "${e.storeId}" may only use lowercase letters, digits and dashes (at most 32)`);
+    const payTo = e.payTo ?? merchant;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(payTo)) throw new Error("payTo must be a 0x EVM address");
+    return { storeId: e.storeId, payTo: payTo as `0x${string}`, products: e.products };
+  });
+  const ids = [storeSpec.storeId, ...extras.map((e) => e.storeId)];
+  if (new Set(ids).size !== ids.length) throw new Error(`Store ids must be different from each other: ${ids.join(", ")}`);
   const parsed = parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: "http://seller.invalid" });
   const seller = createSeller({
     payTo: merchant,
     price: `$${priceUsd}`,
-    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }],
+    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map((x) => ({ ...x, stock: storeStock }))],
   }).listen(0);
   await new Promise((r) => seller.once("listening", r));
   const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
   const sellerUrl = `${sellerOrigin}/quote`;
   const csvStore = storeFromProducts({ storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin }, parsed.products);
+  const extraStores = extras.map((x) => storeFromProducts({ storeId: x.storeId, payTo: x.payTo, baseUrl: sellerOrigin }, x.products));
   const upstream = createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ forecast: "sunny", path: req.url }));
@@ -305,6 +318,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
           gatewayRoute: "weather",
         },
         ...csvStore.apis,
+        ...extraStores.flatMap((e) => e.apis),
       ]),
       quotes: new QuoteStore(),
       stockOf: (storeId, sku) => storeStock.left(storeId, sku),
@@ -337,6 +351,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     sellerUrl,
     store: csvStore,
     storeStock,
+    extraStores,
     mcpUrl,
     mcpToken,
     gatewayUrl,
