@@ -254,7 +254,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     payTo: merchant,
     price: `$${priceUsd}`,
     stores: [{ storeId: storeSpec.storeId, name: storeSpec.storeId === "demo" ? "Demo store" : storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map((x) => ({ ...x, stock: storeStock }))],
-  }).listen(0);
+  }).listen(0, "127.0.0.1");
   await new Promise((r) => seller.once("listening", r));
   const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
   const sellerUrl = `${sellerOrigin}/quote`;
@@ -271,7 +271,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   say("Starting the relayer (it keeps the pool's books)");
   const book = new OrderBook();
   const ledger = p.ledgerFile ? new FileLedger(p.ledgerFile) : new MemoryLedger();
-  const intake = createIntake(book, ledger).listen(o.ports?.relayer ?? 0);
+  const intake = createIntake(book, ledger).listen(o.ports?.relayer ?? 0, "127.0.0.1");
   await new Promise((r) => intake.once("listening", r));
   const relayerUrl = `http://127.0.0.1:${(intake.address() as { port: number }).port}`;
   const relayer = wireRelayer({

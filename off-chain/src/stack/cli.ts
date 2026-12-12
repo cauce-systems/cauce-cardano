@@ -16,6 +16,7 @@ import { fetchWooProducts } from "../mcp/woocommerce.js";
 import { publishEnvKeysWhileRunning } from "../gateway/publish-env.js";
 import { smoke } from "./smoke.js";
 import { provisionPreprod } from "./preprod.js";
+import { createPublicProxy } from "./public-proxy.js";
 import { provisionDevnet, startServices } from "./stack.js";
 
 if (existsSync("../.env")) loadDotenv({ path: "../.env", override: false });
@@ -87,6 +88,13 @@ if (mode === "smoke") {
     process.exit(1);
   }
 } else {
+  // On a host that gives the service one port (Railway), PUBLIC_PORT opens one door on it for the pieces
+  // a browser or an agent needs: see public-proxy.ts. Unset, nothing changes.
+  if (process.env.PUBLIC_PORT) {
+    const door = createPublicProxy({ storesUrl: stack.storesUrl, relayerUrl: stack.relayerUrl, gatewayUrl: stack.gatewayUrl, mcpUrl: stack.mcpUrl });
+    door.listen(Number(process.env.PUBLIC_PORT), "0.0.0.0");
+    say(`Public door on port ${process.env.PUBLIC_PORT}: /stores, /relayer/public/store-orders, /gateway/..., /mcp`);
+  }
   // For the dashboard's Stores screen (golden rule 3): published while the stack runs, blanked when it stops.
   publishEnvKeysWhileRunning({ STORES_URL: stack.storesUrl, RELAYER_URL: stack.relayerUrl });
   const pool = await stack.poolView();
@@ -98,7 +106,7 @@ if (mode === "smoke") {
 The Cauce stack is up (${stack.label}).
 
   Connect Claude to the MCP server:
-    claude mcp add --transport http cauce ${stack.mcpUrl} --header "Authorization: Bearer ${stack.mcpToken}"
+    claude mcp add --transport http cauce ${stack.mcpUrl} --header "Authorization: Bearer ${process.env.PUBLIC_PORT ? "<the MCP_TOKEN variable>" : stack.mcpToken}"
 
   MCP server   ${stack.mcpUrl}
   Gateway      ${stack.gatewayUrl}   (GET /routes)
