@@ -4,8 +4,8 @@
   One <section class="slide"> per page, 1280 x 720 px. Re-export with `just pitch`
   (docs/pitch/export.sh prints this file with headless Chrome).
   Numbers come from spec/settlement.md, spec/pool.md, docs/how-it-works.md,
-  README.md, off-chain/src (points.ts, stack/stack.ts) and the issues and pull
-  requests named on the slide. Two exceptions: the
+  README.md, off-chain/src (points.ts, stack/stack.ts) and GitHub (status).
+  No issue or PR numbers on the slides: the jury reads them, not the team. Two exceptions: the
   yield scenario's inputs, labeled as assumptions, and slide 4's category
   scores, from the hackathon kickoff deck.
   Colors and type follow frontend/src/ui/tokens.css; the mark is CauceMark from
@@ -153,50 +153,44 @@
 <section class="slide title">
   <div class="wordmark"><svg width="56" height="56"><use href="#mark"/></svg>cauce</div>
   <h1>The DeFi hub for AI agents on Cardano.</h1>
-  <p class="lead">Built so Cardano agents can buy from x402 APIs on Base, and later other chains, and settle in ADA: escrowed orders, prepaid tabs, a liquidity pool and capped spending. Cauce earns 1% on what flows through it.</p>
+  <p class="lead">What an agent needs to do business, in one protocol: capped spending, refundable purchases, pay-per-call tabs, liquidity that pays investors, and loyalty points. First market: x402 APIs on Base.</p>
   <div class="footer"><span>Cardano DevX Hackathon 2026</span><span>github.com/cauce-systems/cauce-cardano</span></div>
 </section>
 
 <!-- 2. Problem -->
 <section class="slide">
   <p class="kicker">The problem</p>
-  <h2>Cardano is joining x402, but the demand is on other chains.</h2>
-  <div class="grid g3" style="margin-top:8px">
-    <div class="card">
-      <h3>x402 is reaching Cardano</h3>
-      <p class="body">x402 lets an API charge per call: it answers a request with a price. The Cardano Foundation's <b>x402 facilitator</b> aims to bring those payments to Cardano.</p>
-    </div>
-    <div class="card">
-      <h3>The APIs are elsewhere</h3>
-      <p class="body">Many paid x402 APIs take <b>USDC on Base</b>. An agent that holds ADA can't pay them, so Cardano gets the payment rails without the market to spend on.</p>
-    </div>
-    <div class="card">
-      <h3>The agent primitives are missing</h3>
-      <p class="body">Paying for APIs needs escrow with refunds, micro-payments, liquidity on the other chain and a spending cap. Cardano has <b>no agent-ready set</b> of these.</p>
-    </div>
+  <h2 style="margin-bottom:12px">Agents need more than a way to pay.</h2>
+  <p class="body" style="margin-bottom:20px">Doing business on Cardano raises six problems for agents, their owners and the people who serve them. Cauce answers them in <b>one protocol</b>.</p>
+  <div class="grid g3" style="gap:18px">
+    <div class="card" style="padding:18px 22px"><h3 style="font-size:18px">Control</h3><p class="body" style="font-size:15px">An agent that holds a key can spend everything behind it.</p><p class="body" style="font-size:15px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--accent-ink)"><b>A capped wallet:</b> limits per purchase and per 30 days, and only approved contracts.</p></div>
+    <div class="card" style="padding:18px 22px"><h3 style="font-size:18px">Safety</h3><p class="body" style="font-size:15px">It pays first and hopes the service delivers.</p><p class="body" style="font-size:15px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--accent-ink)"><b>Escrowed orders:</b> if the purchase fails or times out, the money goes back.</p></div>
+    <div class="card" style="padding:18px 22px"><h3 style="font-size:18px">Small payments</h3><p class="body" style="font-size:15px">An on-chain output needs about 1 ADA, too much for a call worth cents.</p><p class="body" style="font-size:15px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--accent-ink)"><b>Prepaid tabs:</b> one signed voucher per call, settled in batches.</p></div>
+    <div class="card" style="padding:18px 22px"><h3 style="font-size:18px">Reach</h3><p class="body" style="font-size:15px">Many paid x402 APIs take USDC on Base; an agent with ADA can't pay them.</p><p class="body" style="font-size:15px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--accent-ink)"><b>A relayer</b> pays on Base; the agent settles in ADA.</p></div>
+    <div class="card" style="padding:18px 22px"><h3 style="font-size:18px">Liquidity</h3><p class="body" style="font-size:15px">Someone has to front that USDC, and be paid for it.</p><p class="body" style="font-size:15px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--accent-ink)"><b>A pool:</b> investors deposit ADA and earn 1% of every order it fronts.</p></div>
+    <div class="card" style="padding:18px 22px"><h3 style="font-size:18px">Tools and loyalty</h3><p class="body" style="font-size:15px">Agents need tools they can call, and buyers a reason to come back.</p><p class="body" style="font-size:15px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule);color:var(--accent-ink)"><b>An MCP server</b> Claude can use, and <b>on-chain points</b> with a public leaderboard.</p></div>
   </div>
-  <p class="lead" style="margin-top:36px">Cauce connects the two: a Cardano agent pays x402 APIs on other chains in ADA. Orders are escrowed and refundable, tabs are capped by their prepaid balance, and the agent's wallet caps its spending.</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>2</span></div>
 </section>
 
 <!-- 3. The hub: primitives -->
 <section class="slide">
   <p class="kicker">The hub</p>
-  <h2 style="margin-bottom:20px">Seven building blocks for agents.</h2>
+  <h2 style="margin-bottom:18px">Seven building blocks, for everyone in the deal.</h2>
   <div class="tcard">
-    <table class="tight" style="font-size:15px">
-      <tr><th>Building block</th><th>What it gives an agent</th><th>Piece</th><th>Status</th></tr>
-      <tr><td><b>Conditional payment</b></td><td>Pay for one purchase; get everything back if it fails or times out</td><td><span class="mono">settlement</span> · Order</td><td><span class="badge b-ok">On preprod · #9</span></td></tr>
-      <tr><td><b>Prepaid tab</b></td><td>Many calls on signed vouchers, claimed in batches of about 5 ADA</td><td><span class="mono">settlement</span> · Tab</td><td><span class="badge b-ok">On preprod · #10</span></td></tr>
-      <tr><td><b>Liquidity pool</b></td><td>The pool funds the relayer's USDC on the other chain; investors earn the 1% pool fee</td><td><span class="mono">pool</span> + <span class="mono">share</span></td><td><span class="badge b-ok">On preprod · #11</span></td></tr>
-      <tr><td><b>Spending mandate</b></td><td>Per-purchase and 30-day lovelace caps bound a leaked key (demo: 51 and 250 ADA); an allow-list limits destinations</td><td>ContractsLibrary smart wallet</td><td><span class="badge b-ok">On preprod · #14</span></td></tr>
-      <tr><td><b>Governed fees and caps</b></td><td>Fees and caps on-chain, 3% ceiling, changes after a delay</td><td>ContractsLibrary Settings</td><td><span class="badge b-ok">On preprod · #12</span></td></tr>
-      <tr><td><b>Loyalty points</b></td><td>Earned on released orders of 10 ADA or more, spent for a discount on Cauce's fee</td><td><span class="mono">settlement</span> · mint</td><td><span class="badge b-ok">On preprod · #30</span></td></tr>
-      <tr><td><b>Agent tooling</b></td><td>Claude searches, quotes and buys; providers charge through a tab</td><td>MCP server, API gateway (off-chain)</td><td><span class="badge b-ok">Built · #19, #21</span></td></tr>
+    <table class="tight snug" style="font-size:14.5px">
+      <tr><th style="width:15%">Building block</th><th style="width:12%">For</th><th>What it gives them</th><th style="width:19%">Piece</th><th>Status</th></tr>
+      <tr><td><b>Spending mandate</b></td><td>Owners</td><td>Caps per purchase and per 30 days bound a leaked key (demo: 51 and 250 ADA); an allow-list limits destinations</td><td>ContractsLibrary smart wallet</td><td><span class="badge b-ok">On preprod</span></td></tr>
+      <tr><td><b>Conditional payment</b></td><td>Agents</td><td>Pay for one purchase; get everything back if it fails or times out</td><td><span class="mono">settlement</span> · Order</td><td><span class="badge b-ok">On preprod</span></td></tr>
+      <tr><td><b>Prepaid tab</b></td><td>Agents, API providers</td><td>Many calls on signed vouchers, claimed in batches of about 5 ADA</td><td><span class="mono">settlement</span> · Tab</td><td><span class="badge b-ok">On preprod</span></td></tr>
+      <tr><td><b>Liquidity pool</b></td><td>Investors</td><td>The pool funds the relayer's USDC on Base; share value rises with a 1% fee on every order</td><td><span class="mono">pool</span> + <span class="mono">share</span></td><td><span class="badge b-ok">On preprod</span></td></tr>
+      <tr><td><b>Loyalty points</b></td><td>Buyers</td><td>Earned on released orders of 10 ADA or more, spent for a discount on Cauce's fee; a leaderboard ranks the holders</td><td><span class="mono">settlement</span> · mint</td><td><span class="badge b-ok">On preprod</span></td></tr>
+      <tr><td><b>Agent tooling</b></td><td>Agents, API providers</td><td>Claude searches, quotes, buys and opens tabs; providers charge per call</td><td>MCP server, API gateway</td><td><span class="badge b-ok">Built</span></td></tr>
+      <tr><td><b>Governed fees and caps</b></td><td>Everyone</td><td>Fees and caps on-chain, 3% ceiling, changes after a delay</td><td>ContractsLibrary Settings</td><td><span class="badge b-ok">On preprod</span></td></tr>
     </table>
   </div>
-  <p class="small" style="margin-top:12px">On preprod means it has run there (README › Deployed scripts; PR #78). The off-chain services aren't hosted: one command starts them locally, against a devnet or preprod. <b>Chains:</b> the spec names Base only; another chain needs a spec change. <b>x402:</b> on Base we use the standard flow. On Cardano ours is a custom one: we read the chain instead of using the Cardano facilitator, which by its docs can't verify a smart-wallet payment as shipped (#8).</p>
-  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/ · docs/tech-decisions.md (D-10, D-15) · 3</span></div>
+  <p class="small" style="margin-top:12px">On preprod means it has run there (slide 14). The off-chain services aren't hosted: one command starts them locally, against a devnet or preprod. <b>Chains:</b> Base only today; another chain needs a spec change. <b>x402:</b> on Base we use the standard flow. On Cardano ours is a custom one: we read the chain instead of using the Cardano facilitator, which by its docs can't verify a smart-wallet payment as shipped.</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/ · docs/tech-decisions.md · 3</span></div>
 </section>
 
 <!-- 4. Categories -->
@@ -207,10 +201,10 @@
   <div class="tcard">
     <table class="tight" style="font-size:15px">
       <tr><th>Category</th><th class="r">Score</th><th>Suggested dApp</th><th>What Cauce has</th><th>ContractsLibrary</th><th></th></tr>
-      <tr><td><b>Incentives &amp; points</b></td><td class="r"><b>28.8</b></td><td>On-chain loyalty points</td><td>Points minted in the release itself, spent for a fee discount and burned; a leaderboard (#30)</td><td>No: our own <span class="mono">settlement</span> policy</td><td><span class="badge b-ok">Yes</span></td></tr>
-      <tr><td><b>RWA &amp; tokenization</b></td><td class="r"><b>42.5</b></td><td>Tokenised revenue shares</td><td>The pool's <span class="mono">share</span> token: the 1% pool fee raises its value without minting more (#11)</td><td>No: our own <span class="mono">share</span> policy</td><td><span class="badge b-ok">Yes</span></td></tr>
-      <tr><td><b>Multisig &amp; treasury</b></td><td class="r"><b>43.8</b></td><td>Community-run protocol</td><td>Fees and caps on-chain, changed only after a delay (#12). Cauce's key controls them today; a DAO is roadmap</td><td><b>Settings</b></td><td><span class="badge b-warn">Partly</span></td></tr>
-      <tr><td><b>Wallets</b></td><td class="r"><b>50.0</b></td><td>Business smart accounts</td><td>The agent's mandate wallet: spending caps in ADA and an allow-list of scripts (#14)</td><td><b>Smart wallet</b> + <b>Settings</b></td><td><span class="badge b-ok">Yes</span></td></tr>
+      <tr><td><b>Incentives &amp; points</b></td><td class="r"><b>28.8</b></td><td>On-chain loyalty points</td><td>Points minted in the release itself, spent for a fee discount and burned; a leaderboard</td><td>No: our own <span class="mono">settlement</span> policy</td><td><span class="badge b-ok">Yes</span></td></tr>
+      <tr><td><b>RWA &amp; tokenization</b></td><td class="r"><b>42.5</b></td><td>Tokenised revenue shares</td><td>The pool's <span class="mono">share</span> token: the 1% pool fee raises its value without minting more</td><td>No: our own <span class="mono">share</span> policy</td><td><span class="badge b-ok">Yes</span></td></tr>
+      <tr><td><b>Multisig &amp; treasury</b></td><td class="r"><b>43.8</b></td><td>Community-run protocol</td><td>Fees and caps on-chain, changed only after a delay. Cauce's key controls them today; a DAO is roadmap</td><td><b>Settings</b></td><td><span class="badge b-warn">Partly</span></td></tr>
+      <tr><td><b>Wallets</b></td><td class="r"><b>50.0</b></td><td>Business smart accounts</td><td>The agent's mandate wallet: spending caps in ADA and an allow-list of scripts</td><td><b>Smart wallet</b> + <b>Settings</b></td><td><span class="badge b-ok">Yes</span></td></tr>
     </table>
   </div>
   <div class="flow" style="margin-top:18px">
@@ -242,7 +236,7 @@
   <div class="grid g3" style="margin-top:28px">
     <div class="card"><h3>If the purchase fails</h3><p class="body">The relayer <b>cancels</b>, or after the deadline <b>anyone</b> can refund. The money can only go back to the buyer.</p></div>
     <div class="card"><h3>Investors fund the pool</h3><p class="body">They deposit ADA for <b>share tokens</b>. The 1% pool fee raises the value of each share; no new shares are minted for it.</p></div>
-    <div class="card"><h3>Rules are validator code</h3><p class="body">Three Aiken validators, <span class="mono">settlement</span>, <span class="mono">pool</span> and <span class="mono">share</span>, plus a <b>Settings</b> UTxO with the fees and caps. Tested in Aiken (#13) and deployed on preprod (#16).</p></div>
+    <div class="card"><h3>Rules are validator code</h3><p class="body">Three Aiken validators, <span class="mono">settlement</span>, <span class="mono">pool</span> and <span class="mono">share</span>, plus a <b>Settings</b> UTxO with the fees and caps. Tested in Aiken and deployed on preprod.</p></div>
   </div>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Spec: spec/settlement.md, spec/pool.md · 5</span></div>
 </section>
@@ -301,7 +295,7 @@
     </div>
   </div>
   <p class="small" style="margin-top:16px">The policy is our own <span class="mono">settlement</span> script, not a ContractsLibrary contract. Points from an agent's purchases go to the wallet's owner, who can spend them on orders they lock themselves: orders from the mandate wallet carry ADA only. The demo stack's relayer pays orders of up to 5 ADA, below the 10 ADA that earns points, so we released these two by hand to test the contract: our own test wallet as buyer, placeholder Base hashes, no API paid.</p>
-  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Points, INV-18 to INV-21 · 7</span></div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Points · 7</span></div>
 </section>
 
 <!-- 8. Business model: who pays what -->
@@ -336,13 +330,13 @@
   <p class="lead" style="margin-bottom:20px;font-size:20px">1% of a small purchase is below the ledger's minimum UTxO (about 1 ADA), so it could never be its own output. Cauce batches fees instead of charging per output.</p>
   <div class="grid g3">
     <div class="card"><h3>Orders</h3><p class="body">The whole order goes to the pool in one output, tagged with <b>how much of it is Cauce's</b>. The pool holds that apart from the investors' value.</p></div>
-    <div class="card"><h3>Tabs</h3><p class="body">The gateway (#21) claims once <b>5 ADA</b> is owed, or an hour before expiry if at least 1.5 ADA is due. Cauce's 1% stays in the tab and leaves in <b>one output at close</b>.</p></div>
+    <div class="card"><h3>Tabs</h3><p class="body">The gateway claims once <b>5 ADA</b> is owed, or an hour before expiry if at least 1.5 ADA is due. Cauce's 1% stays in the tab and leaves in <b>one output at close</b>.</p></div>
     <div class="card"><h3>Treasury</h3><p class="body">The pool pays Cauce all it holds at once, only when it reaches <b>10 ADA</b>: about one sweep per 1,000 ADA of orders. Anyone can trigger it; it can only go to the treasury.</p></div>
   </div>
   <p class="small" style="margin-top:14px"><b>Orders are for single purchases of a few ADA or more</b> (up to 50 ADA): the order's own UTxO must clear the ledger minimum, and on release all of it, min-ADA included, goes to the pool. Smaller calls go through a tab, claimed in 5 ADA batches.</p>
   <div class="tcard" style="margin-top:14px">
     <table class="tight">
-      <tr><th>Settings (launch values, #12)</th><th class="r">Value</th><th>What it bounds</th></tr>
+      <tr><th>Settings (launch values)</th><th class="r">Value</th><th>What it bounds</th></tr>
       <tr><td><span class="mono">max_order_price</span></td><td class="r"><b>50 ADA</b></td><td>The largest single order the relayer fronts</td></tr>
       <tr><td><span class="mono">outside_cap</span></td><td class="r"><b>1,000 ADA</b></td><td>Pool money the relayer can hold outside Cardano, checked whenever it rises</td></tr>
       <tr><td>Changing a fee or cap</td><td class="r"><b>1-hour delay</b></td><td>Propose, wait, apply. Above 3% needs a new contract version</td></tr>
@@ -387,7 +381,7 @@
     <div class="card" style="padding:16px 20px"><h3 style="font-size:17px">A tab</h3><p class="body" style="font-size:15px">A <b>20 ADA</b> tab and six calls at 1 ADA each, with no transaction per call. The gateway claimed in the background.</p></div>
     <div class="card" style="padding:16px 20px"><h3 style="font-size:17px">A failed purchase</h3><p class="body" style="font-size:15px">With the API down, the relayer <b>cancelled at once</b> and the money came back. Nothing was spent.</p></div>
   </div>
-  <p class="small" style="margin:10px 0 14px">Run by Claude Code through our MCP server on a Cardano devnet, with test USDC on Base Sepolia (#22, PR #83). On preprod the same stack made five full purchases, tabs with batched claims, and refunds (PR #78), before the points redeploy. The early cancel isn't proven end to end there yet.</p>
+  <p class="small" style="margin:10px 0 14px">Run by Claude Code through our MCP server on a Cardano devnet, with test USDC on Base Sepolia. On preprod the same stack made five full purchases, tabs with batched claims, and refunds, before the points redeploy. The early cancel isn't proven end to end there yet.</p>
   <div class="grid g2" style="gap:24px">
     <div>
       <div class="shot" style="height:215px"><img src="img/pool.png" alt="Pool screen reading preprod"></div>
@@ -395,10 +389,10 @@
     </div>
     <div>
       <div class="shot" style="height:215px"><img src="img/providers.png" alt="API providers screen, sample data"></div>
-      <p class="small" style="margin-top:10px"><b>API providers</b> <span class="mono">#/providers</span> <span class="badge b-info" style="margin-left:4px">Sample data here</span><br>Reads a running gateway, checked against the tabs on-chain. Shown with real data on a devnet, not yet on preprod (#46).</p>
+      <p class="small" style="margin-top:10px"><b>API providers</b> <span class="mono">#/providers</span> <span class="badge b-info" style="margin-left:4px">Sample data here</span><br>Reads a running gateway, checked against the tabs on-chain. Shown with real data on a devnet, not yet on preprod.</p>
     </div>
   </div>
-  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>just -f off-chain/Justfile stack · just frontend · demo video: #27 · 11</span></div>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>just -f off-chain/Justfile stack · just frontend · 11</span></div>
 </section>
 
 <!-- 12. Why Cardano -->
@@ -409,9 +403,9 @@
     <div class="card"><h3>Refunds need nobody's goodwill</h3><p class="body">After the deadline anyone can refund, and the money can only go to the buyer in the datum. Every settlement payout goes to an address fixed by the datum or a parameter.</p></div>
     <div class="card"><h3>Each payment is its own UTxO</h3><p class="body">Orders and tabs settle independently. Tab claims never touch the pool UTxO, so they don't queue behind deposits.</p></div>
     <div class="card"><h3>Vouchers are checked on-chain</h3><p class="body">An ed25519 signature over a fixed byte layout, verified in Aiken. Calls cost nothing on-chain until the provider claims.</p></div>
-    <div class="card"><h3>Spending and fees are capped by scripts</h3><p class="body">The agent pays from a smart wallet with a lovelace cap (#14). Fees come from Settings with a 3% ceiling and an apply delay.</p></div>
+    <div class="card"><h3>Spending and fees are capped by scripts</h3><p class="body">The agent pays from a smart wallet with a lovelace cap. Fees come from Settings with a 3% ceiling and an apply delay.</p></div>
   </div>
-  <p class="small" style="margin-top:18px">The validators and the Settings instance that enforce them are tested (#13) and deployed on preprod (#16); the addresses are in the README. The agent's wallet has run there too (#14, PR #78).</p>
+  <p class="small" style="margin-top:18px">The validators and the Settings instance that enforce them are tested and deployed on preprod; the addresses are in the README. The agent's wallet has run there too.</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>12</span></div>
 </section>
 
@@ -429,7 +423,7 @@
       <tr><td>Relayer pays, releases after the deadline</td><td>Pool</td><td>The relayer skips orders near their deadline</td></tr>
       <tr><td>Fees are raised in Settings</td><td>Agents</td><td>3% ceiling per fee, 1-hour apply delay. Cauce's key decides: no DAO yet</td></tr>
       <tr><td>Points cost more than the fee, and someone farms them</td><td>Cauce</td><td>At most 1.75 ADA per earning order; the relayer can stop granting new ones, and its daily spend on Base is capped</td></tr>
-      <tr><td>One pool UTxO: writes queue</td><td>Investors</td><td>Nothing yet (#11 measured one write per block); payouts land as separate UTxOs, so only deposits, redemptions, rebalances and sweeps wait</td></tr>
+      <tr><td>One pool UTxO: writes queue</td><td>Investors</td><td>Nothing yet (we measured one write per block); payouts land as separate UTxOs, so only deposits, redemptions, rebalances and sweeps wait</td></tr>
       <tr><td>Agents and x402 APIs adopt slowly</td><td>Cauce, investors</td><td>Yield and revenue scale with volume; nothing is earned without it</td></tr>
     </table>
   </div>
@@ -445,30 +439,30 @@
     <div class="tcard" style="align-self:start">
       <table class="tight snug" style="font-size:14.5px">
         <tr><th>Works today</th><th></th></tr>
-        <tr><td><span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span> and Settings, with Aiken tests for every path (#9–#13, #16)</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Relayer: pays on Base, releases, keeps the pool's books (#17)</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
-        <tr><td>Gateway charging through the tab (#21) and MCP server for Claude (#19)</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
-        <tr><td>Agent's mandate wallet: caps and an allow-list (#14)</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
-        <tr><td>Loyalty points: mint, discount, burn, leaderboard (#30)</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Pool screen reading the chain (PR #80)</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Providers screen reading the gateway (PRs #81, #82)</td><td><span class="badge b-info">On a devnet</span></td></tr>
-        <tr><td>End-to-end tests of the full flow (#15); one-command stack (#22)</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td><span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span> and Settings, with Aiken tests for every path</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Relayer: pays on Base, releases, keeps the pool's books</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
+        <tr><td>Gateway charging through the tab and MCP server for Claude</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
+        <tr><td>Agent's mandate wallet: caps and an allow-list</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
+        <tr><td>Loyalty points: mint, discount, burn, leaderboard</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Pool screen reading the chain</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Providers screen reading the gateway</td><td><span class="badge b-info">On a devnet</span></td></tr>
+        <tr><td>End-to-end tests of the full flow; one-command stack</td><td><span class="badge b-ok">Done</span></td></tr>
       </table>
     </div>
     <div class="tcard" style="align-self:start">
       <table class="tight snug" style="font-size:14.5px">
-        <tr><th>Pending</th><th class="r">Issue</th></tr>
-        <tr><td>Deposit and redeem on preprod from the dashboard, confirmed with a browser wallet</td><td class="r">#44</td></tr>
-        <tr><td>Providers screen with real preprod data</td><td class="r">#24, #46</td></tr>
-        <tr><td>A stolen agent key can refund wallet money to itself, within the caps</td><td class="r">#59</td></tr>
-        <tr><td>Early cancel of a failed purchase, end to end on preprod (passes on a devnet)</td><td class="r">PR #78</td></tr>
-        <tr><td>README, demo video, final commit</td><td class="r">#26–#28</td></tr>
+        <tr><th>Pending</th></tr>
+        <tr><td>Full flow re-run on the current preprod instance</td></tr>
+        <tr><td>Deposit and redeem on preprod from the dashboard, confirmed with a browser wallet</td></tr>
+        <tr><td>Providers screen with real preprod data</td></tr>
+        <tr><td>Early cancel of a failed purchase, end to end on preprod (passes on a devnet)</td></tr>
+        <tr><td>A stolen agent key can still refund wallet money to itself, within the caps</td></tr>
       </table>
     </div>
   </div>
-  <p class="small" style="margin-top:12px">* On the instance before points (PR #78). It was redeployed the same day (#30), and these three haven't been re-run on the new one, which has run two deposits, a refund, and the points test of slide 7.</p>
-  <p class="small" style="margin-top:8px"><b>After the hackathon:</b> DAO governance of Settings; more x402 chains beyond Base (a spec change); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; store catalogs (#31, #32); possibly a stablecoin later (a new contract version).</p>
-  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>GitHub issue states, Dec 11 · 14</span></div>
+  <p class="small" style="margin-top:12px">* On the instance before points. It was redeployed the same day, and these three haven't been re-run on the new one, which has run two deposits, a refund, and the points test of slide 7.</p>
+  <p class="small" style="margin-top:8px"><b>After the hackathon:</b> DAO governance of Settings; more x402 chains beyond Base (a spec change); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; agent reputation built on settled purchases; store catalogs; possibly a stablecoin later (a new contract version).</p>
+  <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Addresses and transactions: README › Deployed scripts · 14</span></div>
 </section>
 
 <!-- 15. Team and next steps -->
@@ -482,8 +476,8 @@
   </div>
   <div class="grid g2" style="margin-top:28px; gap:28px">
     <ul class="clean">
-      <li><b>Next:</b> real preprod data on the providers screen (#46), the demo video (#27) and the final commit (#28).</li>
-      <li><b>Later:</b> DAO governance of fees and caps, more x402 chains, and an oracle instead of the trusted relayer report.</li>
+      <li><b>Next:</b> re-run the full flow on the current preprod instance, with real data on the providers screen.</li>
+      <li><b>Later:</b> DAO governance of fees and caps, agent reputation, more x402 chains, and an oracle instead of the trusted relayer report.</li>
     </ul>
     <ul class="clean">
       <li><b>Try it:</b> <span class="mono">just build</span>, <span class="mono">just test</span>, <span class="mono">just frontend</span>.</li>
