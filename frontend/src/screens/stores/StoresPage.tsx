@@ -111,7 +111,7 @@ function Catalog({ store }: { store: StoreSummary }) {
       rowKey={(p) => p.sku}
       sort={sort}
       onSortChange={setSort}
-      minWidth={700}
+      minWidth={560}
     />
   );
 }
@@ -121,7 +121,7 @@ const productColumns: TableColumn<StoreProduct>[] = [
   {
     key: "name",
     header: "Product",
-    width: 300,
+    width: 240,
     sortValue: (p) => p.name,
     render: (p) => (
       <span className="grid gap-0.5">
@@ -130,12 +130,12 @@ const productColumns: TableColumn<StoreProduct>[] = [
       </span>
     ),
   },
-  { key: "price", header: "Price", num: true, width: 110, sortValue: (p) => Number(p.priceUsd), render: (p) => formatPrice(p.priceUsd) },
+  { key: "price", header: "Price", num: true, width: 90, sortValue: (p) => Number(p.priceUsd), render: (p) => formatPrice(p.priceUsd) },
   {
     key: "stock",
     header: "In stock",
     num: true,
-    width: 170,
+    width: 140,
     sortValue: (p) => p.stock,
     render: (p) => (
       <span className="inline-flex items-center gap-2">
@@ -144,17 +144,17 @@ const productColumns: TableColumn<StoreProduct>[] = [
       </span>
     ),
   },
-  { key: "sold", header: "Sold", num: true, width: 110, sortValue: (p) => p.sold, render: (p) => p.sold.toLocaleString("en-US") },
+  { key: "sold", header: "Sold", num: true, width: 90, sortValue: (p) => p.sold, render: (p) => p.sold.toLocaleString("en-US") },
 ];
 
 function Purchases({ report, sample }: { report: StoresReport; sample: boolean }) {
   const many = report.stores.length > 1;
   const names = new Map(report.stores.map((s) => [s.storeId, s.name]));
   const columns: TableColumn<Purchase>[] = [
-    { key: "name", header: "Product", width: 280, render: (p) => <span className="font-semibold">{p.name}</span> },
+    { key: "name", header: "Product", width: 220, render: (p) => <span className="font-semibold">{p.name}</span> },
     ...(many ? [{ key: "store", header: "Store", width: 180, render: (p: Purchase) => names.get(p.storeId) ?? p.storeId }] : []),
-    { key: "price", header: "Paid", num: true, width: 120, render: (p) => formatPrice(p.priceUsd) },
-    { key: "at", header: "When", width: 150, render: (p) => formatAgo(p.at, report.asOf) },
+    { key: "price", header: "Paid", num: true, width: 100, render: (p) => formatPrice(p.priceUsd) },
+    { key: "at", header: "When", width: 140, render: (p) => formatAgo(p.at, report.asOf) },
   ];
   return (
     <Card title="Latest purchases" actions={sample && <Badge tone="info">Sample data</Badge>}>
@@ -163,7 +163,7 @@ function Purchases({ report, sample }: { report: StoresReport; sample: boolean }
           Purchases show here once an agent buys from a store.
         </EmptyState>
       ) : (
-        <DataTable embedded label="Latest purchases" columns={columns} rows={report.purchases} rowKey={(p) => p.orderHash} minWidth={620} />
+        <DataTable embedded label="Latest purchases" columns={columns} rows={report.purchases} rowKey={(p) => p.orderHash} minWidth={520} />
       )}
     </Card>
   );
