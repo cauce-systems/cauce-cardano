@@ -72,7 +72,7 @@ export function DataTable<Row>({
                 <th
                   key={c.key}
                   aria-sort={c.sortValue ? ariaSort : undefined}
-                  className="border-b border-rule bg-ink/5 p-0 text-start text-label font-semibold tracking-[.04em] whitespace-nowrap text-ink-mid uppercase"
+                  className="border-b border-rule bg-transparent p-0 text-start text-label font-semibold tracking-[.04em] whitespace-nowrap text-ink-mid uppercase"
                 >
                   {c.sortValue ? (
                     <button

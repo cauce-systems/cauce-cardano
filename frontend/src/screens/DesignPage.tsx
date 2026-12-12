@@ -67,7 +67,6 @@ export function DesignPage() {
     <Page
       title="Design system"
       description="Tokens and components for the Cauce dashboard."
-      actions={<Badge tone="info">Sample data</Badge>}
     >
       <MetricGroup title="Metric" columns={4}>
         <Metric label="Share value" value="1.0421" change={{ text: "+0.8%", tone: "good" }} detail="vs last week" trend={[1, 1.004, 1.01, 1.018, 1.03, 1.042]} />

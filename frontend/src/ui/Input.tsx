@@ -10,7 +10,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
     <input
       autoComplete="off"
       className={cn(
-        'min-h-11 w-full rounded-md border border-rule-strong bg-surface px-4 text-[length:max(var(--text-body),16px)] text-ink placeholder:text-ink-soft',
+        'min-h-11 w-full rounded-md border border-rule-strong bg-surface/50 px-4 backdrop-blur-md text-[length:max(var(--text-body),16px)] text-ink placeholder:text-ink-soft',
         'transition-[border-color,box-shadow] hover:border-ink-soft',
         'focus:border-accent focus:shadow-focus focus:outline-hidden',
         'aria-invalid:border-danger aria-invalid:hover:border-danger aria-invalid:focus:shadow-focus-danger',
