@@ -82,3 +82,44 @@ describe("limits policy robustness", () => {
     expect(policy(1, [req({ amount: undefined as never }), req({ amount: "abc" })])).toHaveLength(0);
   });
 });
+
+import { privateKeyToAccount } from "viem/accounts";
+import { buildPayClient, usdcAtomicToMoney } from "./pay.js";
+
+// A throwaway key made up for the test; it never touches a network.
+const TEST_SIGNER = privateKeyToAccount(`0x${"11".repeat(32)}`);
+const required = (amount: string) =>
+  ({
+    x402Version: 2,
+    resource: { url: "https://seller.test/item" },
+    accepts: [
+      {
+        scheme: "exact",
+        network: BASE_SEPOLIA,
+        asset: BASE_SEPOLIA_USDC,
+        amount,
+        payTo: PAY_TO,
+        maxTimeoutSeconds: 60,
+        extra: { name: "USDC", version: "2" },
+      },
+    ],
+  }) as never;
+const CAP = { maxAmount: 2_000_000n, payTo: PAY_TO };
+
+describe("the payer's cap is ours, not the library's $1 (#91)", () => {
+  it("formats atomic USDC as the cap string", () => {
+    expect(usdcAtomicToMoney(1_000_000n)).toBe("$1");
+    expect(usdcAtomicToMoney(1_500_000n)).toBe("$1.5");
+    expect(usdcAtomicToMoney(2_000_000n)).toBe("$2");
+    expect(usdcAtomicToMoney(1n)).toBe("$0.000001");
+  });
+  it("signs a payment above $1 and under the cap", async () => {
+    const client = buildPayClient(TEST_SIGNER, CAP);
+    const payload = await client.createPaymentPayload(required("1500000"));
+    expect(payload.accepted.amount).toBe("1500000");
+  });
+  it("still refuses a payment above the cap", async () => {
+    const client = buildPayClient(TEST_SIGNER, CAP);
+    await expect(client.createPaymentPayload(required("2000001"))).rejects.toThrow();
+  });
+});

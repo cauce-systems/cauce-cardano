@@ -102,13 +102,31 @@ export function judgePayment(p: {
   throw new PayError(`No settlement proof (HTTP ${p.status})`, !refused);
 }
 
-export async function payX402(url: string, privateKey: `0x${string}`, limits?: PayLimits): Promise<PayResult> {
-  const signer = privateKeyToAccount(privateKey);
+/** USDC atomic units (6 decimals) as the "$1.5" string the x402 client takes for its cap. */
+export function usdcAtomicToMoney(atomic: bigint): `$${string}` {
+  const whole = atomic / 1_000_000n;
+  const frac = (atomic % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return `$${whole}${frac ? `.${frac}` : ""}`;
+}
+
+/**
+ * The x402 client for one payment. The library caps every payment at $1 unless told
+ * otherwise (#91), which silently sat under our own cap. With limits, its cap is
+ * the same one `limitsPolicy` enforces, so there is one number and it is ours.
+ */
+export function buildPayClient(signer: ReturnType<typeof privateKeyToAccount>, limits?: PayLimits): x402Client {
   const client = registerExactEvmScheme(new x402Client(), {
     signer,
     networks: [BASE_SEPOLIA],
     ...(limits ? { policies: [limitsPolicy(limits)] } : {}),
   });
+  if (limits) client.setSpendControls({ maxAmountPerPayment: usdcAtomicToMoney(limits.maxAmount) });
+  return client;
+}
+
+export async function payX402(url: string, privateKey: `0x${string}`, limits?: PayLimits): Promise<PayResult> {
+  const signer = privateKeyToAccount(privateKey);
+  const client = buildPayClient(signer, limits);
 
   // Note whether a request carrying a payment ever left, to tell "never paid" from "can't tell".
   let paymentSent = false;

@@ -230,9 +230,8 @@ refund it
 ([#59](https://github.com/cauce-systems/cauce-cardano/issues/59), open).
 
 **In the relayer service, off-chain.** The stack is set to pay at most $2 per
-order and $10 per 24 hours. Today its x402 library stops any payment above $1
-([#91](https://github.com/cauce-systems/cauce-cardano/issues/91)). These caps
-don't bind someone who steals the relayer's key.
+order and $10 per 24 hours. The payer signs at most the order's own amount,
+bounded by that per-order cap. These caps don't bind someone who steals the relayer's key.
 
 ### Exchange rate risk
 
@@ -312,7 +311,7 @@ builders check them, and money sent with an unreadable label can be lost.
 | API gateway that charges through the tab and claims vouchers in batches | Merged, issue open. Runs on a devnet and, through the stack, on preprod | #21 (PRs #70, #78) |
 | MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Merged, issue open. Runs over HTTP on a devnet and, through the stack, on preprod. ADA only on Cardano, by design (#6, D-11) | #19 (PRs #69, #74, #78) |
 | One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | PRs #75, #78; #22 (issue open) |
-| Stores: a CSV of products (id, name, description, price in USD, stock), a store id and the store's Base address becomes searchable through the MCP server, and each product is sold through a paid x402 route that charges the store's address and takes one unit of stock when the payment settles. `serve` loads a demo store (`off-chain/stores/demo-store.csv`) | Done. Bought end to end on preprod (see the table below). Product prices are capped at $1.00 by the payer's default limit: #91 | #31 (PR #88) |
+| Stores: a CSV of products (id, name, description, price in USD, stock), a store id and the store's Base address becomes searchable through the MCP server, and each product is sold through a paid x402 route that charges the store's address and takes one unit of stock when the payment settles. `serve` loads a demo store (`off-chain/stores/demo-store.csv`) | Done. Bought end to end on preprod (see the table below). The payer signs up to the per-order cap ($2 in the stack) | #31 (PR #88) |
 | WooCommerce stores: `GET /wp-json/wc/v3/products` (name, sku, price, stock) mapped into the same catalog. Opt-in in `serve` with `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` | Done against a WooCommerce store we ran ourselves (5 test products) and a recorded response. Not tried against anyone's live shop | #32 (PR #90) |
 | Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
@@ -625,7 +624,7 @@ On **preprod**, with no devnet running, the same two commands use the Cauce inst
 - **Your own CSV:** columns `id,name,description,price_usd,stock`; the store's id and its `0x` payTo are arguments (`off-chain/src/mcp/store.ts`). One bad row rejects the whole file and names the line.
 - **WooCommerce:** set `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` (and optionally `WC_STORE_ID`, `WC_PAY_TO`) before `serve`. Only published, simple products in USD are imported. Stock is read once at start-up.
 - **Dashboard:** `#/stores` shows the catalog with live stock, units sold, orders and revenue. Sold counts every purchase from the store; orders and revenue count what went through the relayer. The relayer's full ledger (`/status`) is not readable from a web page; only `/public/store-orders` is.
-- **Limit today:** the relayer's x402 payer refuses a payment above $1 (the library's default; #91), so dearer products can be found and quoted but their purchase is cancelled and refunded.
+- **Limit:** a purchase can be at most the relayer's per-order cap ($2 in the stack); a dearer product can be found and quoted but its order is refused.
 
 One purchase spends the API's price in test USDC (0.80 by default; `PRICE_USD` changes it). On a devnet, tabs last minutes, not hours, because a young devnet's time horizon is short.
 
