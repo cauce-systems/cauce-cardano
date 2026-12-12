@@ -194,14 +194,15 @@ export function koiosReader(baseUrl: string, f: Fetch = fetch): ChainReader {
   };
 }
 
-// The reader for the provider config.ts chose.
-export function readerFor(provider: Provider, f: Fetch = fetch): ChainReader {
+// The reader for the provider config.ts chose. `koiosUrl` replaces Koios's own
+// address: in a browser, the dev server's relay (Koios sends no CORS headers).
+export function readerFor(provider: Provider, f: Fetch = fetch, koiosUrl?: string): ChainReader {
   switch (provider.kind) {
     case "devnet":
       return blockfrostReader(provider.url, undefined, f);
     case "blockfrost":
       return blockfrostReader(provider.url, provider.projectId, f);
     case "koios":
-      return koiosReader(provider.url, f);
+      return koiosReader(koiosUrl ?? provider.url, f);
   }
 }
