@@ -141,4 +141,26 @@ describe("stock book", () => {
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ "s/a": 0 });
     expect(new StockBook({ file }).left("s", "a")).toBe(0);
   });
+
+  it("refuses a corrupt file instead of starting with an empty shop", async () => {
+    const { mkdtempSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join(tmpdir(), "stock-"));
+    for (const bad of ["{not json", "[1,2]", '{"s/a":-1}', '{"s/a":"3"}']) {
+      const file = join(dir, "bad.json");
+      writeFileSync(file, bad);
+      expect(() => new StockBook({ file })).toThrow(/corrupt/);
+    }
+  });
+
+  it("writes through a temp file, leaving none behind", async () => {
+    const { mkdtempSync, existsSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const file = join(mkdtempSync(join(tmpdir(), "stock-")), "stock.json");
+    new StockBook({ file }).set("s", "a", 2);
+    expect(existsSync(file)).toBe(true);
+    expect(existsSync(`${file}.tmp`)).toBe(false);
+  });
 });

@@ -6,7 +6,7 @@
 // asked. While a payment is in flight the unit is `hold`-ed, so two buyers
 // cannot both pay for the last one.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 export class StockBook {
@@ -17,8 +17,18 @@ export class StockBook {
   constructor(o: { file?: string } = {}) {
     this.file = o.file;
     if (this.file && existsSync(this.file)) {
-      const saved = JSON.parse(readFileSync(this.file, "utf8")) as Record<string, number>;
-      for (const [key, n] of Object.entries(saved)) if (Number.isSafeInteger(n) && n >= 0) this.counts.set(key, n);
+      // A corrupt file is an error, not an empty shop: starting from nothing could resell what is sold.
+      let saved: unknown;
+      try {
+        saved = JSON.parse(readFileSync(this.file, "utf8"));
+      } catch (e) {
+        throw new Error(`The stock file ${this.file} is corrupt (${e instanceof Error ? e.message : String(e)}). Fix or delete it.`);
+      }
+      if (typeof saved !== "object" || saved === null || Array.isArray(saved)) throw new Error(`The stock file ${this.file} is corrupt: expected a JSON object`);
+      for (const [key, n] of Object.entries(saved)) {
+        if (!Number.isSafeInteger(n) || (n as number) < 0) throw new Error(`The stock file ${this.file} is corrupt: "${key}" is not a whole number, 0 or more`);
+        this.counts.set(key, n as number);
+      }
     }
   }
 
@@ -70,6 +80,9 @@ export class StockBook {
   private save() {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(this.file, JSON.stringify(Object.fromEntries(this.counts)));
+    // Atomic: write beside it, then rename, so a crash never leaves half a file.
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.counts)));
+    renameSync(tmp, this.file);
   }
 }

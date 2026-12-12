@@ -20,7 +20,7 @@ import { type Chain, fetchPool, launchCauce } from "../cauce-deploy.js";
 import { SqliteTabStore } from "../gateway/store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "../gateway/wire.js";
 import { parseCatalog } from "../mcp/catalog.js";
-import { type ParsedStore, parseStoreCsv } from "../mcp/store.js";
+import { type ParsedStore, parseStoreCsv, storeFromProducts } from "../mcp/store.js";
 import { QuoteStore } from "../mcp/quotes.js";
 import { createMcpApp } from "../mcp/server.js";
 import { chainParts, relayerClient, tabsContext } from "../mcp/wire.js";
@@ -235,15 +235,16 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   const storeSpec = o.store ?? { storeId: "demo", csvFile: fileURLToPath(new URL("../../stores/demo-store.csv", import.meta.url)) };
   const csvText = readFileSync(storeSpec.csvFile, "utf8");
   const storeStock = new StockBook(o.stockFile ? { file: o.stockFile } : {});
+  const parsed = parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: "http://seller.invalid" });
   const seller = createSeller({
     payTo: merchant,
     price: `$${priceUsd}`,
-    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: "http://seller.invalid" }).products, stock: storeStock }],
+    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }],
   }).listen(0);
   await new Promise((r) => seller.once("listening", r));
   const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
   const sellerUrl = `${sellerOrigin}/quote`;
-  const csvStore = parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin });
+  const csvStore = storeFromProducts({ storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin }, parsed.products);
   const upstream = createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ forecast: "sunny", path: req.url }));
@@ -306,6 +307,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
         ...csvStore.apis,
       ]),
       quotes: new QuoteStore(),
+      stockOf: (storeId, sku) => storeStock.left(storeId, sku),
       relayer: relayerClient(relayerUrl),
       ...chainParts(wire),
       tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: timing.tabHours.min, defaultHours: timing.tabHours.default, maxHours: timing.tabHours.max } }),
