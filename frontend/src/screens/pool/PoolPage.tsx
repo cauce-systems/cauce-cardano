@@ -250,15 +250,15 @@ function Position({
       <dl className="m-0 grid grid-cols-2 gap-4 wide:grid-cols-3">
         <div>
           <dt className="text-small text-ink-mid">Your shares</dt>
-          <dd className="m-0 mt-1 font-semibold tracking-[-0.02em] text-h1 leading-tight tabular-nums">{formatShares(pos.shares)}</dd>
+          <dd className="m-0 mt-1 heading-5 tabular-nums">{formatShares(pos.shares)}</dd>
         </div>
         <div>
           <dt className="text-small text-ink-mid">Worth</dt>
-          <dd className="m-0 mt-1 font-semibold tracking-[-0.02em] text-h1 leading-tight tabular-nums">{formatAda(pos.valueLovelace)}</dd>
+          <dd className="m-0 mt-1 heading-5 tabular-nums">{formatAda(pos.valueLovelace)}</dd>
         </div>
         <div className="col-span-2 wide:col-span-1">
           <dt className="text-small text-ink-mid">Redeemable now</dt>
-          <dd className="m-0 mt-1 font-semibold tracking-[-0.02em] text-h1 leading-tight tabular-nums">
+          <dd className="m-0 mt-1 heading-5 tabular-nums">
             {formatAda(pos.redeemableNowLovelace)}
           </dd>
           {capped && (

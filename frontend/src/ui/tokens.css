@@ -16,6 +16,7 @@
   --color-surface: #ffffff;
   --color-rule: #e3e7e4;
   --color-rule-strong: #cdd3cf;
+  --color-field: #878e8a;
   /* The one accent. */
   --color-accent: #2e6b55;
   --color-accent-ink: #1f4f3e;
@@ -310,6 +311,7 @@
     --color-surface: #181818;
     --color-rule: #38383a;
     --color-rule-strong: #48484a;
+    --color-field: #7d7d83;
     --color-accent: #6fb597;
     --color-accent-ink: #93ccb3;
     --color-accent-wash: rgba(111, 181, 151, 0.16);
@@ -346,6 +348,7 @@
   --color-surface: #181818;
   --color-rule: #38383a;
   --color-rule-strong: #48484a;
+  --color-field: #7d7d83;
   --color-accent: #6fb597;
   --color-accent-ink: #93ccb3;
   --color-accent-wash: rgba(111, 181, 151, 0.16);

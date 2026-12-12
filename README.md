@@ -26,6 +26,7 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 
 - [How it works](#how-it-works)
 - [Why Cardano](#why-cardano)
+- [Security](#security)
 - [What works today](#what-works-today)
 - [Run it](#run-it)
 - [Run the whole stack](#run-the-whole-stack)
@@ -115,11 +116,8 @@ The precise rules (datums, redeemers, every check, trust assumptions) are in
 [`docs/how-it-works.md`](docs/how-it-works.md) walks through an order, a tab
 and the pool's money with sequence diagrams, and lists who bears each risk.
 
-**What is trusted.** The relayer is trusted to report Base payments honestly:
-it signs the release, and the Base tx hash in the redeemer is public so anyone
-can check it. An oracle or light client is future work. In the demo there is
-no real bridge: the relayer's Base balance is test USDC from a Base Sepolia
-faucet, and the pool records it as bookkeeping. Both are stated in the specs.
+What you have to trust, and what the validators enforce, is in
+[Security](#security).
 
 ## Why Cardano
 
@@ -128,10 +126,8 @@ These are properties of the design in `spec/`, enforced by the validators
 every validator path (#13):
 
 - **Refunds don't depend on anyone's goodwill.** An order's refund path is
-  a validator rule: after the deadline anyone can submit it, and
-  the money can only go to the buyer's address in the datum. Every payout in
-  `settlement` goes to an address fixed by the datum or a parameter, so
-  whoever submits a transaction can't redirect funds.
+  a validator rule: after the deadline [anyone can submit it](#refunds-after-the-deadline),
+  and the money can only go to the buyer.
 - **Each payment is its own UTxO.** An order or a tab is a separate output
   with its own datum, so orders and tabs settle independently; only the pool
   has a single state UTxO.
@@ -142,10 +138,152 @@ every validator path (#13):
 - **The agent's spending is capped by a script.** The agent pays from a
   ContractsLibrary smart wallet with a lovelace cap and a script allow-list
   (decision D-15 in [`docs/tech-decisions.md`](docs/tech-decisions.md), #14),
-  so a leaked agent key is bounded by the wallet's caps.
-- **Fees are bounded on-chain.** Fees and caps come from a Settings UTxO with
-  a hard ceiling of 3% each and an apply delay before a change takes effect.
-  The `settlement` and `pool` validators read and check Settings (#12).
+  so a leaked agent key is bounded by [the wallet's caps](#caps).
+- **Fees are bounded on-chain.** Fees and caps come from a Settings UTxO that
+  the `settlement` and `pool` validators read and check (#12), with
+  [a ceiling on each fee and a delay on every change](#caps).
+
+## Security
+
+Cauce is a hackathon demo on test networks. The contracts are **unaudited**,
+and there is **no real bridge**: the relayer's USDC comes from a Base Sepolia
+faucet, and the pool only keeps the books. The validators fix where the money in
+orders and tabs can go, whoever submits the transaction. They can't see Base,
+and they don't control pool money once the relayer takes it out, so the
+relayer is trusted. The full lists of assumptions are in [`spec/settlement.md`](spec/settlement.md#trust-assumptions)
+and [`spec/pool.md`](spec/pool.md#trust-assumptions).
+
+### Trust in the relayer
+
+The relayer's Cardano key signs three things: `Release` (I paid this order on
+Base), `Cancel` (return this order to the buyer) and `Rebalance` (move pool
+money out or back, and report how much is outside). `Release` carries a Base
+transaction hash. The contract only checks that it is 32 bytes long, but it is
+public, so anyone can look the payment up. An oracle or a light client that
+proves it is future work.
+
+| If the relayer is | It can | It can't |
+|---|---|---|
+| **Dishonest, or its key is stolen** | Release an order it never paid: the agent loses that order. Cancel orders it should pay. Take pool money out and not pay APIs with it: each transaction is limited by `outside_cap`, but it can write the outside balance down and repeat until the pool is nearly empty. Leave released orders uncollected, or misreport a loss, so the share price is wrong. | Send an order anywhere but the pool or its buyer, release after the deadline, take money from a tab, or raise the recorded outside balance without moving that money out. It also can't take Cauce's recorded fees or the last 2 ADA out of the pool UTxO. |
+| **Offline** | Leave orders waiting: after the deadline anyone can refund them. If it stopped after paying an API but before the release, that order can be refunded too, and the pool takes the loss. | Stop refunds, tab claims or tab closes. Investors can still redeem, but only from the ADA in the pool UTxO: released orders and money on Base wait for the relayer. |
+
+Known limits:
+
+- The relayer key can't be rotated. If it is lost, money outside and
+  uncollected payouts can't come back to the pool.
+- On preprod one key is the relayer, the Settings administrator and the
+  treasury. A real deployment must separate them.
+- The relayer service checks the price an order states, not the ADA it holds
+  or `max_order_price`. It can pay for an order it then can't release, even
+  one made that way on purpose: the buyer gets a refund and the pool takes
+  the loss. The service's own caps bound what it pays ([below](#caps)).
+- If an API takes the payment and then fails, the relayer cancels the order:
+  the buyer gets the money back and the pool takes the loss. If it can't tell
+  whether it paid, it leaves the order for a person to check, and the buyer
+  can refund after the deadline.
+- The two loyalty points releases in
+  [Deployed scripts](#deployed-scripts-preprod) were contract tests run by
+  hand. Their Base hashes don't match any payment. The store purchase's does.
+
+### Refunds after the deadline
+
+Once an order's deadline passes, anyone can submit its `Refund`, with no
+signature from the buyer or the relayer. The validator requires an output to
+the `buyer` address written in the order when it was locked, holding at least
+everything in the order. The submitter can't redirect that output or lower it,
+pays the transaction fee from their own money, and gains nothing.
+
+- The output must name the order it refunds, and a transaction can spend only
+  one order or tab, so one payment can't count for two refunds.
+- `Release` is valid only before the deadline and `Refund` only after it.
+- `Refund` doesn't read Settings, so a broken Settings can't block it.
+- No service sends refunds automatically yet: someone has to submit them.
+- A refund covers an order that was not released. It doesn't cover an API
+  that was paid and gave a bad answer.
+
+### Caps
+
+**In Settings.** The administrator's key proposes a change, waits 1 hour and
+applies it. The change also covers orders already locked, so a higher fee or
+a lower price cap can make one the relayer already paid impossible to release.
+The same key can also close Settings at once and for good. Releases, tab
+claims and sending pool money out then stop, while refunds, cancels, tab
+closes, deposits and redemptions keep working.
+
+| Value | At launch | Highest value the validators accept |
+|---|---|---|
+| Pool fee (`pool_fee_bps`) | 1% | 3% |
+| Cauce fee (`cauce_fee_bps`) | 1% | 3% |
+| Price of one order (`max_order_price`) | 50 ADA | No ceiling |
+| Pool money outside Cardano (`outside_cap`) | 1,000 ADA | No ceiling |
+
+**Fixed in the scripts.** The 3% ceiling, the relayer's key, the pool and
+treasury addresses, and which Settings instance is read. Changing any of them
+means deploying new contracts.
+
+**In the agent's wallet.** In the demo, at most 51 ADA per spend and 250 ADA
+per 30-day period. Periods are fixed windows, so two periods' worth can leave
+around a boundary. Only the wallet's owner can change the caps. They limit a
+stolen agent key but don't stop it: up to the caps, the thief can send money
+to the agent's own address, or lock an order with themselves as the buyer and
+refund it
+([#59](https://github.com/cauce-systems/cauce-cardano/issues/59), open).
+
+**In the relayer service, off-chain.** The stack is set to pay at most $2 per
+order and $10 per 24 hours. Today its x402 library stops any payment above $1
+([#91](https://github.com/cauce-systems/cauce-cardano/issues/91)). These caps
+don't bind someone who steals the relayer's key.
+
+### Exchange rate risk
+
+The agent pays in ADA and the relayer pays in USDC. No contract knows the
+ADA/USD rate. The operator sets one fixed rate when the services start (2.5
+ADA per USD by default), with no live feed, and each quote states it.
+
+| When | Who bears a price move |
+|---|---|
+| From the quote to the lock | The pool's investors: the quote holds its ADA price for 2 minutes. |
+| From the lock to the release or refund | The agent's cost is fixed in ADA. A refund returns the same ADA, whatever it is worth by then. Investors bear the rest: if ADA falls, the ADA that comes back buys less USDC than the relayer spent. If ADA rises, it buys more. |
+| While pool money sits in USDC on Base | Investors. Shares are counted in ADA: if ADA rises, that USDC is worth less ADA than the pool recorded, and if ADA falls, more. The share price shows neither until the relayer reports a loss or brings the money back, and the service doesn't report losses yet. |
+| While the fixed rate is out of date | If ADA is worth less than the rate says, agents underpay and investors lose. If it is worth more, agents overpay. |
+
+Nothing on-chain limits the rate. The 1% pool fee is a small cushion, and the
+caps above bound how much is exposed. The short quote life and the relayer's
+own price check don't catch a stale rate, because both use the same fixed
+number until the operator restarts the services. In the demo no ADA is
+converted to USDC, so this risk is described, not exercised. Tabs are priced
+and paid in ADA, so the pool carries no rate risk on calls paid to a provider.
+
+### What each validator checks
+
+In our three validators, any path not listed fails.
+
+| Validator | Path | Who can submit | What it checks |
+|---|---|---|---|
+| `settlement`, order | `Release` | Relayer signs | Before the deadline. 32-byte Base hash. Valid Settings. Price above 0 and within `max_order_price`. The order holds the price and both fees (points in it lower Cauce's). Everything in it goes to the pool, labeled with Cauce's exact fee; any points in it are burned. |
+| | `Refund` | Anyone | After the deadline. Everything goes to the buyer. |
+| | `Cancel` | Relayer signs | At any time. Everything goes to the buyer. |
+| `settlement`, tab | `Claim` | Anyone with a voucher | Before expiry. Valid Settings. The payee is a key address or the pool. The agent's signature covers this contract, payee, tab and total, and the total is above what was already claimed. The payee is paid what is new, less Cauce's fee (a pool payee gets it all, with the fee labeled). The tab continues with only its claimed total and fees changed, and keeps 3 ADA plus the fees it owes. |
+| | `Close` | Anyone | After expiry. Accrued fees go to the pool (at least 1.5 ADA if there are any) and the rest to the owner. A malformed tab goes back to the owner whole. |
+| `settlement`, points | Mint | With a `Release` | One point per whole ADA of the order's price, to the buyer. Minting is the relayer's choice. |
+| | Burn | Anyone | Only points are burned. |
+| `pool` | `Deposit` | Anyone | Mints exactly the shares the deposit is worth, rounded down. |
+| | `Redeem` | Share holders | Burns shares and pays at most their value, rounded down, from the ADA in the pool. The last share can't be burned. |
+| | `Rebalance` | Relayer signs | No shares minted or burned. Money sent out is added in full to the outside balance, within `outside_cap`, with no payouts collected. Otherwise the outside balance can only stay or fall. It doesn't check where money sent out goes. |
+| | `PayTreasury` | Anyone | Pays all of Cauce's accrued fees, at least 10 ADA, to the treasury. |
+| | Payout waiting at the pool | With a `Rebalance` | Can only be spent together with the pool. |
+| `share` | Launch | The launcher, once | Spends a one-time seed. Mints one pool NFT and at least 2,000,000 shares (1 per lovelace), backed by at least as much ADA. It doesn't check that the NFT went to the pool's address; off-chain code does. |
+| | Mint or burn shares | With `Deposit` or `Redeem` | The pool is spent in the same transaction, and the pool checks the amount. |
+| Agent's wallet (ContractsLibrary, three limit scripts) | Spend | Agent signs | Within the cap per spend and per period. Every output goes to `settlement`, the agent's own address or back to the wallet. |
+| | Change limits, close | Owner signs | The owner can replace the limits or take everything back. |
+
+Two more rules. Every `settlement` spend handles only one order or tab, and
+each payment it must make names that order or tab. Every `pool` transaction
+leaves one pool UTxO with the NFT, at the same address, with only ADA besides
+it, and at least Cauce's recorded fees plus 2 ADA.
+
+Locking an order or opening a tab runs none of our validators. The off-chain
+builders check them, and money sent with an unreadable label can be lost.
 
 ## What works today
 
@@ -288,10 +426,8 @@ Keys and mnemonics go only in gitignored files (`off-chain/.env` or
 ## Settings: fees and caps
 
 The validators read their fees and caps from our own instance of the
-ContractsLibrary Settings contract (`spec/settlement.md` › Settings). Launch
-values: pool fee 1% (`100` bps), Cauce fee 1% (`100` bps), orders up to 50 ADA
-(`max_order_price`), and at most 1 000 ADA fronted outside Cardano
-(`outside_cap`). Changes go through propose, a 1-hour delay, then apply.
+ContractsLibrary Settings contract (`spec/settlement.md` › Settings). The
+values, who can change them and how are in [Security › Caps](#caps).
 
 Put the deployer's `MNEMONIC=` in `off-chain/.env` (gitignored; never on the
 command line, where it lands in your shell history), then:

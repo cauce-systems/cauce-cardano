@@ -152,7 +152,7 @@ export function OverviewPage() {
   );
 }
 
-const ACTION = "px-4 py-2 text-base no-underline duration-300 ease-settle active:scale-[.98]";
+const ACTION = "no-underline";
 
 function Actions({ className, onAgent }: { className?: string; onAgent: () => void }) {
   return (
