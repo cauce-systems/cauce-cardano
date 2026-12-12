@@ -11,6 +11,8 @@ import { existsSync } from "node:fs";
 
 import { config as loadDotenv } from "dotenv";
 
+import type { ParsedStore, StoreProduct } from "../mcp/store.js";
+import { fetchWooProducts } from "../mcp/woocommerce.js";
 import { smoke } from "./smoke.js";
 import { provisionPreprod } from "./preprod.js";
 import { provisionDevnet, startServices } from "./stack.js";
@@ -39,7 +41,20 @@ const evmKeyFile = need("EVM_KEY_FILE", "a file holding a 0x Base Sepolia key wi
 const t0 = Date.now();
 const say = (line: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s  ${line}`);
 
+// Opt in: a WooCommerce shop is sold next to the demo store when its address and read-only keys are set.
+// Nothing is read, and nothing changes, without all three.
+const wooStores: { storeId: string; products: StoreProduct[]; payTo?: string }[] = [];
+let wooWarnings: string[] = [];
+const { WC_URL, WC_CONSUMER_KEY, WC_CONSUMER_SECRET } = process.env;
+if (mode === "serve" && WC_URL && WC_CONSUMER_KEY && WC_CONSUMER_SECRET) {
+  say("Reading the WooCommerce catalog");
+  const woo = await fetchWooProducts({ url: WC_URL, consumerKey: WC_CONSUMER_KEY, consumerSecret: WC_CONSUMER_SECRET });
+  wooWarnings = woo.warnings;
+  wooStores.push({ storeId: process.env.WC_STORE_ID || "woo", products: woo.products, ...(process.env.WC_PAY_TO ? { payTo: process.env.WC_PAY_TO } : {}) });
+}
+
 const options = {
+  ...(wooStores.length > 0 ? { extraStores: wooStores } : {}),
   evmKeyFile,
   ...(process.env.PRICE_USD ? { priceUsd: process.env.PRICE_USD } : {}),
   ...(process.env.LOVELACE_PER_USD ? { lovelacePerUsd: BigInt(process.env.LOVELACE_PER_USD) } : {}),
@@ -71,6 +86,10 @@ if (mode === "smoke") {
   }
 } else {
   const pool = await stack.poolView();
+  const shelf = (s: ParsedStore) => s.apis.map((a) => `                 ${a.id.padEnd(24)} ${a.name} - $${a.product!.priceUsd}, ${stack.storeStock.left(a.product!.storeId, a.product!.sku)} in stock`).join("\n");
+  const wooBanner = stack.extraStores
+    .map((w) => `  Store        "${w.storeId}", ${w.products.length} products from WooCommerce, paid to ${w.payTo}:\n${shelf(w)}${wooWarnings.map((m) => `\n                 ! ${m}`).join("")}\n`)
+    .join("");
   console.log(`
 The Cauce stack is up (${stack.label}).
 
@@ -83,7 +102,7 @@ The Cauce stack is up (${stack.label}).
   x402 API     ${stack.sellerUrl}   pays ${stack.merchant} on Base Sepolia, ${stack.priceUsd} USDC per call
   Store        "${stack.store.storeId}", ${stack.store.products.length} products from a CSV, sold through the same x402 seller:
 ${stack.store.apis.map((a) => `                 ${a.id.padEnd(16)} ${a.name} - $${a.product!.priceUsd}, ${stack.storeStock.left(a.product!.storeId, a.product!.sku)} in stock`).join("\n")}
-  Pool         ${(Number(pool.value) / 1e6).toFixed(6)} ADA of value, ${(Number(pool.shares) / 1e6).toFixed(0)} shares
+${wooBanner}  Pool         ${(Number(pool.value) / 1e6).toFixed(6)} ADA of value, ${(Number(pool.shares) / 1e6).toFixed(0)} shares
 
 Try: "search the store for a mug and buy it". The agent pays in ADA and the store is paid in USDC on Base Sepolia.
 Or ask Claude to search for a weather API, quote it and buy it, or to open a tab and make calls.
