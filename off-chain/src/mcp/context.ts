@@ -68,6 +68,8 @@ export type McpContext = {
   /** The address refunds go to: the mandate wallet's key-address owner. */
   buyerAddress: string;
   now(): number;
+  /** Live units left of a store's product, for search. Omit and search shows the stock the catalog was imported with. */
+  stockOf?(storeId: string, sku: string): number;
   /** Prepaid tabs, for APIs the provider also sells through the gateway. Omit to serve orders only. */
   tabs?: TabsContext;
   config: {

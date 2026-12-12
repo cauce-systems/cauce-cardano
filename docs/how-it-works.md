@@ -86,6 +86,22 @@ Who can lose money:
   never back into the mandate wallet, which couldn't open an envelope labeled
   that way.
 
+## A store's products (CSV catalog)
+
+A store can hand Cauce a CSV file (`id,name,description,price_usd,stock`,
+see `off-chain/stores/demo-store.csv`). Each row becomes an entry in the same
+catalog the agent searches, and a paid route on the store's x402 seller
+(`GET /store/<store>/products/<id>`). Buying a product is the purchase above,
+unchanged: quote, buy, lock, the relayer pays the store in USDC on Base,
+release. The quote reads the price from the seller's own answer and refuses a
+seller that asks to be paid at an address other than the one the store
+registered.
+
+Stock goes down when the payment settles, not when the agent asks for a
+quote. A quote reserves nothing, so a sold-out product is refused before any
+payment is taken, and while a payment is in flight its unit is held so two
+buyers cannot both pay for the last one.
+
 ## A tab (prepaid, for many small calls)
 
 Like a bar tab. The agent leaves money in the contract once, then signs an IOU
