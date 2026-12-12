@@ -76,8 +76,8 @@ export function AppShell({
         Skip to content
       </button>
 
-      <header className="sticky top-0 z-30 px-4 pt-4">
-        <div className="relative z-10 mx-auto flex min-h-14 w-full max-w-[1076px] items-center justify-between gap-4 rounded-2xl bg-surface/80 px-3 shadow-border backdrop-blur-xl">
+      <header className="sticky top-0 z-30 mx-auto w-full max-w-[1140px] px-4 pt-4 wide:px-8">
+        <div className="relative z-10 flex min-h-14 w-full items-center justify-between gap-4 rounded-2xl bg-surface/80 px-3 shadow-border backdrop-blur-xl">
           <a
             href="#/"
             onClick={() => setOpen(false)}

@@ -60,7 +60,7 @@ export function Modal({
         >
           <header className="flex items-start justify-between gap-3 px-6 pt-6 pb-2">
             <div className="grid gap-1">
-              <RadixDialog.Title className="m-0 text-h2 font-semibold">{title}</RadixDialog.Title>
+              <RadixDialog.Title className="title-1 m-0 font-semibold">{title}</RadixDialog.Title>
               {description && <RadixDialog.Description className="m-0 text-small text-ink-mid">{description}</RadixDialog.Description>}
             </div>
             <RadixDialog.Close asChild>
