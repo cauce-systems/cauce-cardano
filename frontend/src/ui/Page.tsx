@@ -17,7 +17,7 @@ export function Page({
   children: ReactNode
 }) {
   return (
-    <div className={cn('mx-auto flex w-full max-w-[1140px] flex-1 flex-col gap-8 px-4 pt-10 pb-16 wide:px-8 wide:pt-16 wide:pb-24', className)}>
+    <div className={cn('mx-auto flex w-full max-w-[1140px] flex-1 flex-col gap-8 px-4 pt-8 pb-12 wide:px-8 wide:pt-12 wide:pb-16', className)}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="heading-3 m-0 text-ink">{title}</h1>

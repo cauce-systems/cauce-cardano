@@ -27,11 +27,11 @@ export function buttonStyles({
     variant === 'link' &&
       'text-small font-semibold text-accent active:scale-100 hover:text-accent-ink hover:underline hover:underline-offset-[3px] disabled:text-ink-soft',
     variant === 'outline' &&
-      'bg-surface/40 text-ink shadow-border backdrop-blur-md hover:bg-surface/70 hover:shadow-border-hover disabled:text-ink-soft disabled:shadow-border',
+      'bg-surface/40 text-ink shadow-border hover:bg-surface/70 hover:shadow-border-hover disabled:text-ink-soft disabled:shadow-border',
     // Destructive actions: an outline in red, not a filled button. It reads as
     // danger without shouting, and it always asks first (ConfirmModal).
     variant === 'danger' &&
-      'bg-surface/40 text-danger shadow-border backdrop-blur-md hover:bg-danger-wash hover:shadow-border-hover disabled:text-ink-soft disabled:shadow-border',
+      'bg-surface/40 text-danger shadow-border hover:bg-danger-wash hover:shadow-border-hover disabled:text-ink-soft disabled:shadow-border',
     className,
   )
 }

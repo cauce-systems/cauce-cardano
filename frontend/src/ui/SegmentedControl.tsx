@@ -26,7 +26,7 @@ export function SegmentedControl<T extends string>({
           className={cn(
             'cursor-pointer rounded-sm text-small whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
             size === 'sm' ? 'min-h-8 px-2.5' : 'min-h-10 px-3',
-            o.value === value ? 'bg-surface/70 font-semibold text-ink shadow-border backdrop-blur-md' : 'text-ink-mid hover:bg-surface/40 hover:text-ink',
+            o.value === value ? 'bg-surface/70 font-semibold text-ink shadow-border' : 'text-ink-mid hover:bg-surface/40 hover:text-ink',
           )}
         >
           {o.label}

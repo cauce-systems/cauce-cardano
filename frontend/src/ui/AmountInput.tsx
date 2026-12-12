@@ -12,8 +12,8 @@ export function AmountInput({
   return (
     <div
       className={cn(
-        'flex min-h-11 w-full items-stretch rounded-md border border-rule-strong bg-surface/50 backdrop-blur-md transition-[border-color,box-shadow]',
-        'hover:border-ink-soft focus-within:border-accent focus-within:shadow-focus',
+        'flex min-h-11 w-full items-stretch rounded-md border border-field bg-surface/50 transition-[border-color,box-shadow]',
+        'hover:border-ink-mid focus-within:border-accent focus-within:shadow-focus',
         'has-[[aria-invalid=true]]:border-danger has-[[aria-invalid=true]]:focus-within:shadow-focus-danger',
         className,
       )}
