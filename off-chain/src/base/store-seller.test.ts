@@ -127,6 +127,57 @@ describe("the store's x402 checkout", () => {
   });
 });
 
+describe("GET /stores, the read-only catalog for the dashboard", () => {
+  it("lists each store with its products, live stock and units sold, open to any page (CORS) and with no payment", async () => {
+    const { server, base } = await start();
+    try {
+      const res = await fetch(`${base}/stores`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(res.headers.get("PAYMENT-REQUIRED")).toBeNull();
+      expect(await res.json()).toEqual([
+        {
+          storeId: "demo",
+          name: "demo",
+          payTo: PAY_TO,
+          products: [
+            { sku: "mug", name: "Mug", description: "A mug (taza)", priceUsd: "12.5", stock: 1, sold: 0 },
+            { sku: "pen", name: "Pen", description: "A pen", priceUsd: "0.001", stock: 2, sold: 0 },
+          ],
+        },
+      ]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("follows the stock book: a settled purchase lowers stock and raises sold; a restock shows at once", async () => {
+    const { server, stock, base } = await start();
+    try {
+      expect((await pay(`${base}/store/demo/products/pen`)).status).toBe(200);
+      const pen = ((await (await fetch(`${base}/stores`)).json()) as { products: { sku: string; stock: number; sold: number }[] }[])[0]!.products.find((p) => p.sku === "pen");
+      expect(pen).toMatchObject({ stock: 1, sold: 1 });
+      stock.set("demo", "pen", 5);
+      const after = ((await (await fetch(`${base}/stores`)).json()) as { products: { sku: string; stock: number }[] }[])[0]!.products.find((p) => p.sku === "pen");
+      expect(after!.stock).toBe(5);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("lists nothing when the server has no stores, and refuses anything but GET", async () => {
+    const server = createSeller({ payTo: PAY_TO, facilitatorUrl }).listen(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      expect(await (await fetch(`${base}/stores`)).json()).toEqual([]);
+      expect((await fetch(`${base}/stores`, { method: "POST" })).status).not.toBe(200);
+    } finally {
+      server.close();
+    }
+  });
+});
+
 describe("stock book", () => {
   it("keeps the count, never goes below zero, and persists to a file when asked", async () => {
     const { mkdtempSync, readFileSync } = await import("node:fs");

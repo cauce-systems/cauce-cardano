@@ -98,7 +98,7 @@ export function OverviewPage() {
       </p>
 
       <Section title="There is a side for everyone">
-        <ul className="m-0 grid list-none gap-4 p-0 wide:grid-cols-3">
+        <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
           {AUDIENCES.map(({ icon: Icon, who, title, body, href, link }) => (
             <li key={href} className="flex">
               <a

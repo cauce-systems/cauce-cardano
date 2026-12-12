@@ -58,6 +58,8 @@ export default defineConfig(({ mode }) => {
         CARDANO_NETWORK: root.CARDANO_NETWORK ?? "",
         INDEXER_URL: root.INDEXER_URL ?? "",
         GATEWAY_URL: root.GATEWAY_URL ?? "",
+        STORES_URL: root.STORES_URL ?? "",
+        RELAYER_URL: root.RELAYER_URL ?? "",
       }),
       __BLUEPRINT_TITLES__: JSON.stringify(blueprintTitles()),
     },

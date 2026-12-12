@@ -13,6 +13,8 @@ import { StockBook } from "./stock.js";
 /** A store that sells its products through x402: GET /store/<storeId>/products/<sku>, one paid route per product. */
 export interface StoreSellerOptions {
   storeId: string;
+  /** What the dashboard calls the store. Defaults to the store id. */
+  name?: string;
   /** EVM address the store is paid at. */
   payTo: `0x${string}`;
   products: StoreProduct[];
@@ -41,8 +43,10 @@ export function createSeller(opts: SellerOptions): Express {
 
   const productRoutes: Record<string, RouteConfig> = {};
   const lookup = new Map<string, { store: StoreSellerOptions; product: StoreProduct; stock: StockBook }>();
+  const books = new Map<string, StockBook>();
   for (const store of opts.stores ?? []) {
     const stock = store.stock ?? new StockBook();
+    books.set(store.storeId, stock);
     for (const product of store.products) {
       stock.init(store.storeId, product.sku, product.stock);
       lookup.set(`${store.storeId}/${product.sku}`, { store, product, stock });
@@ -57,6 +61,25 @@ export function createSeller(opts: SellerOptions): Express {
   const app = express();
   app.get("/health", (_req, res) => {
     res.json({ ok: true });
+  });
+  // The catalog for the dashboard (#93): read-only, no payment, no secrets (payTo is public on every 402 anyway).
+  // Stock is live from the book; "sold" is what has left it since the catalog was imported.
+  app.get("/stores", (_req, res) => {
+    res.set({ "access-control-allow-origin": "*", "cache-control": "no-store" });
+    res.json(
+      (opts.stores ?? []).map((store) => {
+        const stock = books.get(store.storeId)!;
+        return {
+          storeId: store.storeId,
+          name: store.name ?? store.storeId,
+          payTo: store.payTo,
+          products: store.products.map((p) => {
+            const left = stock.left(store.storeId, p.sku);
+            return { sku: p.sku, name: p.name, description: p.description, priceUsd: p.priceUsd, stock: left, sold: Math.max(0, p.stock - left) };
+          }),
+        };
+      }),
+    );
   });
   // Before any payment is asked: an unknown product is a 404, a sold-out one a clear 409. Nothing is charged for either.
   app.get("/store/:storeId/products/:sku", (req, res, next) => {

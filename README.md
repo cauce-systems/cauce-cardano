@@ -618,7 +618,7 @@ On **preprod**, with no devnet running, the same two commands use the Cauce inst
 
 ### Stores
 
-`serve` also loads a demo store from `off-chain/stores/demo-store.csv` (four invented products, one sold out) next to the weather API, and the banner lists it. Ask Claude: *search the store for a mug and buy it*. The agent pays in ADA and the store is paid in USDC on Base Sepolia, through the same quote, buy, lock, pay and release flow as any API. Claude shows the total and asks before it spends; to skip that, say you approve the quoted total.
+`serve` also loads a demo store from `off-chain/stores/demo-store.csv` (four invented products, one sold out) next to the weather API, and the banner lists it. Ask Claude: *search the store for a mug and buy it*. The agent pays in ADA and the store is paid in USDC on Base Sepolia, through the same quote, buy, lock, pay and release flow as any API. Claude shows the total and asks before it spends; to skip that, say you approve the quoted total. The dashboard's Stores screen (`#/stores`) lists the store's products with live stock and its latest purchases: `serve` publishes `STORES_URL` and `RELAYER_URL` in `.env` while it runs, and the banner prints the read-only `GET /stores` it reads.
 
 - **Your own CSV:** columns `id,name,description,price_usd,stock`; the store's id and its `0x` payTo are arguments (`off-chain/src/mcp/store.ts`). One bad row rejects the whole file and names the line.
 - **WooCommerce:** set `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` (and optionally `WC_STORE_ID`, `WC_PAY_TO`) before `serve`. Only published, simple products in USD are imported. Stock is read once at start-up.

@@ -80,6 +80,8 @@ export type Stack = {
   /** The x402 seller: stop it to simulate a provider that goes down. */
   seller: Server;
   sellerUrl: string;
+  /** The seller's origin: GET /stores lists the stores and their live stock (the dashboard's Stores screen). */
+  storesUrl: string;
   /** The CSV store the seller also sells, and its stock. */
   store: ParsedStore;
   storeStock: StockBook;
@@ -251,7 +253,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   const seller = createSeller({
     payTo: merchant,
     price: `$${priceUsd}`,
-    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map((x) => ({ ...x, stock: storeStock }))],
+    stores: [{ storeId: storeSpec.storeId, name: storeSpec.storeId === "demo" ? "Demo store" : storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map((x) => ({ ...x, stock: storeStock }))],
   }).listen(0);
   await new Promise((r) => seller.once("listening", r));
   const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
@@ -349,6 +351,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     merchant,
     seller,
     sellerUrl,
+    storesUrl: sellerOrigin,
     store: csvStore,
     storeStock,
     extraStores,
