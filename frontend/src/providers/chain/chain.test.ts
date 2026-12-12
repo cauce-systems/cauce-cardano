@@ -3,7 +3,7 @@ import { addressFromData, bech32Decode, bech32Encode, networkIdOf, scriptHashOf 
 import { readCauceFeeBps, readTabDatum } from "./datums";
 import { addressData, settingsDatumCbor } from "./fakeChain";
 import { decodePlutusData, hexToBytes } from "./plutusData";
-import { blockfrostReader, koiosReader } from "./reader";
+import { blockfrostReader, koiosReader, readerFor } from "./reader";
 
 // A Tab datum and its UTxO as the devnet's Yaci Store served them after a claim
 // made through the gateway (off-chain/src/gateway/devnet-demo.ts).
@@ -121,5 +121,22 @@ describe("chain readers", () => {
     const tx = await reader.tx("h");
     expect(tx).toMatchObject({ time: 1_700_000_000_000, inputs: [{ txHash: "i0", index: 0, address: "a", lovelace: 3n }] });
     expect(tx.inputs[0]!.datum).toEqual({ constructor: 1, fields: [{ int: 5n }, { bytes: "ab" }, { list: [] }, { map: [[{ int: 1n }, { int: 2n }]] }] });
+  });
+
+  it("Koios in a browser goes through the dev server's relay (Koios sends no CORS headers)", async () => {
+    const urls: string[] = [];
+    const f = (async (url: string) => {
+      urls.push(url);
+      return json([]);
+    }) as typeof fetch;
+    const koios = { kind: "koios", url: "https://preprod.koios.rest/api/v1" } as const;
+    await readerFor(koios, f, "http://localhost:5173/koios/preprod/api/v1").utxosAt("x");
+    expect(urls[0]).toMatch(/^http:\/\/localhost:5173\/koios\/preprod\/api\/v1\/address_utxos\?/);
+    // Outside a browser (no relay), Koios itself.
+    await readerFor(koios, f).utxosAt("x");
+    expect(urls[1]).toMatch(/^https:\/\/preprod\.koios\.rest\/api\/v1\/address_utxos\?/);
+    // The relay is only for Koios.
+    await readerFor({ kind: "devnet", url: "http://yaci/api/v1" }, (async (url: string) => (urls.push(url), json([]))) as typeof fetch, "http://relay").utxosAt("x");
+    expect(urls[2]).toMatch(/^http:\/\/yaci\/api\/v1\//);
   });
 });
