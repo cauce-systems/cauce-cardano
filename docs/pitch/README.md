@@ -17,11 +17,13 @@ binary if it isn't found. Open `pitch.html` in a browser to preview.
 
 Every figure comes from `spec/settlement.md`, `spec/pool.md`,
 `docs/how-it-works.md`, `README.md`, `off-chain/src/points.ts` (the 1.5 ADA
-sent with new points, the 10 ADA minimum) or the pull requests a slide names.
+sent with new points, the 10 ADA minimum), `off-chain/src/stack/stack.ts` (the
+demo relayer's 5 ADA limit: $2 per order at 2.5 ADA per USD) or the issues and
+pull requests a slide names.
 Slide 4's category scores come from slide 5 of the
 [hackathon kickoff](https://alwaystrue.io/hackathon/kickoff).
 The yield scenario's volumes and pool size are assumptions, and the slide says
-so. Slides 3, 4, 5, 7, 8, 10, 11, 12, 13, 14 and 15 carry status: when an issue
+so. Every slide from 3 on except 6 carries status: when an issue
 named on them changes state, update them to match GitHub, then re-export.
 
 To refresh the screenshots, with `just frontend` running (reading preprod, so `INDEXER_URL` and
