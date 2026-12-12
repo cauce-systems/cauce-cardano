@@ -301,6 +301,8 @@ builders check them, and money sent with an unreadable label can be lost.
 | Test bench: a local page that runs every transaction by hand, on a devnet or preprod (`just -f off-chain/Justfile bench`) | Done | #60 (PR #63) |
 | Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Runs on **sample data** behind an adapter; the preprod adapter is pending | #23, #44 |
 | Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Runs on **sample data** behind an adapter; the real adapter is pending | #24, #46 |
+| Dashboard: **Stores** screen (`#/stores`): each store's products with live stock and units sold, orders and revenue in USD, latest purchases | Reads the stack's `GET /stores` and the relayer's `GET /public/store-orders` when `STORES_URL` and `RELAYER_URL` are in `.env` (the stack writes them while it runs and blanks them on exit); sample data otherwise. Checked on preprod after buying a mug | #93 (PR #98) |
+| Dashboard look: one visual language across the front page and every screen (type, spacing, glass cards, buttons, inputs, tables, empty states) | Done, checked on screen at 1440, 900 and 500 px | #94 (PR #96) |
 | `just frontend` starts the dashboard with one command | Done | #25 |
 | CI: `just build` and `just test` on every pull request | Done | `.github/workflows/` |
 | Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim`, and `pool` on `Rebalance` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
@@ -622,6 +624,7 @@ On **preprod**, with no devnet running, the same two commands use the Cauce inst
 
 - **Your own CSV:** columns `id,name,description,price_usd,stock`; the store's id and its `0x` payTo are arguments (`off-chain/src/mcp/store.ts`). One bad row rejects the whole file and names the line.
 - **WooCommerce:** set `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` (and optionally `WC_STORE_ID`, `WC_PAY_TO`) before `serve`. Only published, simple products in USD are imported. Stock is read once at start-up.
+- **Dashboard:** `#/stores` shows the catalog with live stock, units sold, orders and revenue. Sold counts every purchase from the store; orders and revenue count what went through the relayer. The relayer's full ledger (`/status`) is not readable from a web page; only `/public/store-orders` is.
 - **Limit today:** the relayer's x402 payer refuses a payment above $1 (the library's default; #91), so dearer products can be found and quoted but their purchase is cancelled and refunded.
 
 One purchase spends the API's price in test USDC (0.80 by default; `PRICE_USD` changes it). On a devnet, tabs last minutes, not hours, because a young devnet's time horizon is short.
