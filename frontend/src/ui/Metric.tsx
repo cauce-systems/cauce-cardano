@@ -33,10 +33,10 @@ export function Metric({
   className?: string
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1 rounded-lg bg-surface p-4 shadow-card', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-1 glass rounded-2xl p-4', className)}>
       <span className="text-small text-ink-mid">{label}</span>
       <span
-        className={cn('font-display leading-tight tabular-nums', compact ? 'text-h1' : 'text-display-md', attention ? 'text-danger' : 'text-ink')}
+        className={cn('tabular-nums', compact ? 'heading-5' : 'heading-3', attention ? 'text-danger' : 'text-ink')}
       >
         {value}
       </span>
@@ -55,7 +55,7 @@ export function Metric({
 export function MetricGroup({ title, columns = 3, children }: { title?: string; columns?: 3 | 4; children: ReactNode }) {
   return (
     <section className="grid gap-2" aria-label={title}>
-      {title && <h2 className="m-0 text-body font-semibold text-ink">{title}</h2>}
+      {title && <h2 className="title-3 m-0 font-semibold text-ink">{title}</h2>}
       <div className={cn('grid grid-cols-2 gap-3', columns === 4 ? 'wide:grid-cols-4' : 'wide:grid-cols-3')}>{children}</div>
     </section>
   )

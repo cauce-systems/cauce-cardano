@@ -38,7 +38,7 @@ export function Notice({
 }) {
   const { box, icon, Icon } = TONES[tone]
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex animate-rise-in items-start gap-3 rounded-lg py-3 pr-2 pl-4', box, className)}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex animate-rise-in items-start gap-3 rounded-2xl py-3 backdrop-blur-md pr-2 pl-4', box, className)}>
       <span className={cn('mt-px flex-none', icon, tone === 'success' && 'animate-pop-in')}>
         <Icon />
       </span>

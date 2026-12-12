@@ -14,10 +14,10 @@ export function Card({
   className?: string
 }) {
   return (
-    <section className={cn('rounded-lg bg-surface p-5 shadow-card', className)}>
+    <section className={cn('glass rounded-2xl p-5', className)}>
       {(title || actions) && (
         <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="text-h2 font-semibold text-ink">{title}</h2>}
+          {title && <h2 className="title-1 m-0 font-semibold text-ink">{title}</h2>}
           {actions}
         </div>
       )}

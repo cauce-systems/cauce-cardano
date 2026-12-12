@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MandateWallet } from "../mandate-wallet-deploy.js";
-import { reviveMandate, serializeMandate } from "./preprod.js";
+import { allowsSettlement, reviveMandate, serializeMandate } from "./preprod.js";
 
 describe("remembering the agent's wallet between runs", () => {
   const wallet = {
@@ -28,5 +28,11 @@ describe("remembering the agent's wallet between runs", () => {
   it("doesn't turn a hash that happens to be all digits into a number", () => {
     const digits = { ...wallet, ownerKeyHash: "1234567890123456789012345678" } as MandateWallet;
     expect(reviveMandate(serializeMandate(digits)).ownerKeyHash).toBe("1234567890123456789012345678");
+  });
+
+  it("is reused only when it pays the settlement script that is deployed now", () => {
+    expect(allowsSettlement(wallet, "bb".repeat(28))).toBe(true);
+    expect(allowsSettlement(wallet, "dd".repeat(28))).toBe(false); // Cauce was deployed again since
+    expect(allowsSettlement(wallet, "cc".repeat(28))).toBe(false); // a key is not a script
   });
 });

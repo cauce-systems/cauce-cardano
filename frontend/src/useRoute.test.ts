@@ -6,6 +6,10 @@ describe("normalizeRoute", () => {
     expect(normalizeRoute("#/pool")).toBe("#/pool");
   });
 
+  it("knows the stores screen", () => {
+    expect(normalizeRoute("#/stores")).toBe("#/stores");
+  });
+
   it("sends anything else to the overview", () => {
     expect(normalizeRoute("")).toBe("#/");
     expect(normalizeRoute("#/pol")).toBe("#/");

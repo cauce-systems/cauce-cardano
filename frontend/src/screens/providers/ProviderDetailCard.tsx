@@ -142,7 +142,7 @@ function Figure({ label, value, note }: { label: string; value: string; note?: s
   return (
     <div className="min-w-0">
       <dt className="text-small text-ink-mid">{label}</dt>
-      <dd className="m-0 mt-1 font-display text-h1 leading-tight tabular-nums">{value}</dd>
+      <dd className="m-0 mt-1 heading-5 tabular-nums">{value}</dd>
       {note && <dd className="m-0 mt-1 text-small text-ink-mid">{note}</dd>}
     </div>
   );

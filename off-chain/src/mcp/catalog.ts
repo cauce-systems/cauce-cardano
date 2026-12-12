@@ -14,7 +14,21 @@ export type Api = {
   payTo: `0x${string}`;
   /** If the provider also sells this API per call through the gateway (a prepaid tab), the gateway's route id. */
   gatewayRoute?: string;
+  /** Set when the entry is a product of a store's CSV catalog (store.ts). The price here is what the file said at import: the quote asks the seller. */
+  product?: { storeId: string; sku: string; priceUsd: string; stock: number };
 };
+
+function parseProduct(value: unknown): NonNullable<Api["product"]> {
+  const p = value as Record<string, unknown> | null;
+  if (typeof p !== "object" || p === null) throw new Error("product must be a JSON object");
+  const storeId = cleanText(p.storeId, "product.storeId", 32);
+  const sku = cleanText(p.sku, "product.sku", 40);
+  const priceUsd = cleanText(p.priceUsd, "product.priceUsd", 20);
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(storeId) || !/^[a-z0-9][a-z0-9-]*$/.test(sku)) throw new Error("product ids may only use lowercase letters, digits and dashes");
+  if (!/^\d+(\.\d{1,6})?$/.test(priceUsd)) throw new Error("product.priceUsd must be a decimal with at most 6 decimals");
+  if (typeof p.stock !== "number" || !Number.isSafeInteger(p.stock) || p.stock < 0) throw new Error("product.stock must be a whole number, 0 or more");
+  return { storeId, sku, priceUsd, stock: p.stock };
+}
 
 export function parseApi(value: unknown): Api {
   const v = value as Record<string, unknown> | null;
@@ -29,9 +43,11 @@ export function parseApi(value: unknown): Api {
   if (gatewayRoute !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(gatewayRoute)) {
     throw new Error("gatewayRoute may only use lowercase letters, digits and dashes");
   }
+  const product = v.product === undefined ? undefined : parseProduct(v.product);
   return {
     id,
     ...(gatewayRoute ? { gatewayRoute } : {}),
+    ...(product ? { product } : {}),
     name: cleanText(v.name, "name", 80),
     description: cleanText(v.description, "description", 500),
     resource,

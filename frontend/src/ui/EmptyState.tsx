@@ -16,7 +16,7 @@ export function EmptyState({
   className?: string
 }) {
   return (
-    <div className={cn('grid justify-items-center gap-1 rounded-lg border border-dashed border-rule-strong px-4 py-6 text-center', className)}>
+    <div className={cn('grid justify-items-center gap-1 rounded-2xl border border-rule bg-ink/[.03] px-4 py-8 text-center', className)}>
       <span aria-hidden="true" className="mb-1 inline-flex size-10 items-center justify-center rounded-full bg-accent-wash text-accent [&_svg]:size-5">
         {icon}
       </span>

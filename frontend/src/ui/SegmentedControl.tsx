@@ -16,7 +16,7 @@ export function SegmentedControl<T extends string>({
   size?: 'md' | 'sm'
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex w-fit gap-0.5 rounded-md bg-ground p-[3px]">
+    <div role="group" aria-label={label} className="inline-flex w-fit gap-0.5 rounded-md bg-ink/5 p-[3px] shadow-border">
       {options.map((o) => (
         <button
           key={o.value}
@@ -26,7 +26,7 @@ export function SegmentedControl<T extends string>({
           className={cn(
             'cursor-pointer rounded-sm text-small whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
             size === 'sm' ? 'min-h-8 px-2.5' : 'min-h-10 px-3',
-            o.value === value ? 'bg-surface font-semibold text-ink shadow-border' : 'text-ink-mid hover:bg-surface/60 hover:text-ink',
+            o.value === value ? 'bg-surface/70 font-semibold text-ink shadow-border' : 'text-ink-mid hover:bg-surface/40 hover:text-ink',
           )}
         >
           {o.label}

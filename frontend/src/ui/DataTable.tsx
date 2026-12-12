@@ -57,7 +57,7 @@ export function DataTable<Row>({
   embedded?: boolean
 }) {
   return (
-    <div className={cn('overflow-x-auto', !embedded && 'rounded-lg bg-surface shadow-card', embedded && '-mx-5')}>
+    <div className={cn('overflow-x-auto', !embedded && 'glass rounded-2xl', embedded && '-mx-5')}>
       <table aria-label={label} style={{ minWidth }} className="w-full table-fixed border-collapse text-small">
         <colgroup>
           {columns.map((c) => (
@@ -72,7 +72,7 @@ export function DataTable<Row>({
                 <th
                   key={c.key}
                   aria-sort={c.sortValue ? ariaSort : undefined}
-                  className="border-b border-rule bg-surface-alt p-0 text-start text-label font-semibold tracking-[.04em] whitespace-nowrap text-ink-mid uppercase"
+                  className="border-b border-rule bg-transparent p-0 text-start text-label font-semibold tracking-[.04em] whitespace-nowrap text-ink-mid uppercase"
                 >
                   {c.sortValue ? (
                     <button
