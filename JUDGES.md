@@ -40,7 +40,7 @@ step yourself:
 |---|---|
 | The agent locks 2.295 ADA in the `settlement` validator | [Cardano tx `a3998e79…`](https://preprod.cardanoscan.io/transaction/a3998e79e77babefd40d6294af2371580750fddbd8cf5fb687338aec3e58a2d6) |
 | The relayer pays 0.9 USDC to the store on Base Sepolia | [Base tx `0x21a79eac…`](https://sepolia.basescan.org/tx/0x21a79eaca275bb298cb33d8a942b91147b5d6ba1c631ae62cb6e7336c416c379) (a USDC `Transfer` of 900000 units) |
-| The validator releases the ADA to the pool | [Cardano tx `600c7336…`](https://preprod.cardanoscan.io/transaction/600c733604c9302542d6e8c0dc09a150b66a9cfaad64974c882039f5f9d74f0f): spends the locked output, pays 2.25 ADA to the pool address, and the rest to the treasury |
+| The validator releases the ADA to the pool | [Cardano tx `600c7336…`](https://preprod.cardanoscan.io/transaction/600c733604c9302542d6e8c0dc09a150b66a9cfaad64974c882039f5f9d74f0f): spends the locked output and pays its 2.295 ADA into the pool address: the 2.25 ADA price, the 0.0225 pool fee and 0.0225 set aside for Cauce |
 | The pool's share price rose | Pool value 329.303207 → 329.325707 ADA (+0.0225 ADA, the 1% pool fee); per share 1.218163 → 1.218247 |
 | The store's stock went down | `mug`: stock 5 → 4, sold 0 → 1 (`GET /stores` on the backend) |
 
@@ -53,9 +53,10 @@ The first question is trust: the relayer reports the payments, and the pool trus
 [Security](README.md#security) section answers it, in this order:
 
 - [Trust in the relayer](README.md#trust-in-the-relayer): what a dishonest relayer can and cannot do.
-- [Refunds after the deadline](README.md#refunds-after-the-deadline): any buyer's money comes back by itself if
-  the relayer does not report; anyone can run the refund.
-- [Caps](README.md#caps): per-order and per-day limits, set in the on-chain Settings.
+- [Refunds after the deadline](README.md#refunds-after-the-deadline): if the relayer does not report, anyone can
+  run the refund and the buyer's money goes back.
+- [Caps](README.md#caps): fees and limits live in an on-chain Settings instance; a change waits one hour, and its
+  administrator can close it at once.
 - [Exchange rate risk](README.md#exchange-rate-risk): the pool holds ADA and the relayer pays USDC, so investors
   carry the ADA/USD price between quote and settlement. What bounds it today and what does not.
 - [What each validator checks](README.md#what-each-validator-checks): the three validators, one line per action.
