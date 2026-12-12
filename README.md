@@ -22,7 +22,7 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 > and redeemed from the dashboard with Lace. Everything uses test funds. The
 > table in [What works today](#what-works-today) says what runs, where, and
 > what is still pending. The dashboard and the stack are also hosted, on
-> preprod and Base Sepolia: [JUDGES.md](JUDGES.md) has the links and one
+> preprod and Base Sepolia: [the walkthrough](docs/walkthrough.md) has the links and one
 > purchase checked on both chains.
 
 ## Contents
@@ -679,7 +679,7 @@ The scaffold's devnet component and `just` wiring were kept and adjusted.
 
 > **Placeholders, filled in before the freeze.**
 
-- Judges' tour: [`JUDGES.md`](JUDGES.md), a 10-minute walk through the hosted dashboard and a purchase checked on Cardano and Base. How it is hosted: [`deploy/README.md`](deploy/README.md)
+- Walkthrough: [`docs/walkthrough.md`](docs/walkthrough.md), a 10-minute walk through the hosted dashboard and a purchase checked on Cardano and Base. How it is hosted: [`deploy/README.md`](deploy/README.md)
 - Demo video: _TBD (#27)_
 - Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect GitHub on Dec 11 2026 (#29)
 - Final commit SHA: _TBD (#28)_
