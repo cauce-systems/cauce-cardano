@@ -1,0 +1,18 @@
+# Serves the dashboard. Koios answers without CORS headers, so the browser reaches it through
+# /koios/<network>/..., as in the dev server (frontend/vite.config.ts); "Bearer undefined" is dropped.
+:{$PORT:8080} {
+	root * /srv
+	encode gzip
+
+	handle_path /koios/preprod/* {
+		reverse_proxy https://preprod.koios.rest {
+			header_up Host preprod.koios.rest
+			header_up -Authorization
+		}
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
