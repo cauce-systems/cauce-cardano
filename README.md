@@ -172,6 +172,8 @@ every validator path (#13):
 | API gateway that charges through the tab and claims vouchers in batches | Merged, issue open. Runs on a devnet and, through the stack, on preprod | #21 (PRs #70, #78) |
 | MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Merged, issue open. Runs over HTTP on a devnet and, through the stack, on preprod. ADA only on Cardano, by design (#6, D-11) | #19 (PRs #69, #74, #78) |
 | One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | PRs #75, #78; #22 (issue open) |
+| Stores: a CSV of products (id, name, description, price in USD, stock), a store id and the store's Base address becomes searchable through the MCP server, and each product is sold through a paid x402 route that charges the store's address and takes one unit of stock when the payment settles. `serve` loads a demo store (`off-chain/stores/demo-store.csv`) | Done. Bought end to end on preprod (see the table below). Product prices are capped at $1.00 by the payer's default limit: #91 | #31 (PR #88) |
+| WooCommerce stores: `GET /wp-json/wc/v3/products` (name, sku, price, stock) mapped into the same catalog. Opt-in in `serve` with `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` | Done against a WooCommerce store we ran ourselves (5 test products) and a recorded response. Not tried against anyone's live shop | #32 (PR #90) |
 | Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
 ## Run it
@@ -341,6 +343,9 @@ in [`off-chain/deployments/preprod-v1-before-points.json`](off-chain/deployments
 | deposit | pool: spent by Deposit; share: minted for the deposit | [`158efa02fef7c303e2da0b2ae1b3c284d04c1b2b934947861d0b676f7ff52910`](https://preprod.cardanoscan.io/transaction/158efa02fef7c303e2da0b2ae1b3c284d04c1b2b934947861d0b676f7ff52910) |
 | points earn | settlement `mint`: a 10 ADA order released with 10 points to the buyer | [`f96feadf37c365dffa9df14b1f83864cd8d1417a73ad77993412b3de0ca70cfb`](https://preprod.cardanoscan.io/transaction/f96feadf37c365dffa9df14b1f83864cd8d1417a73ad77993412b3de0ca70cfb) |
 | points burn | settlement: an order holding the 10 points released with Cauce's fee waived, the points burned | [`aea63c4f5ba04f8c789232d67b05df2098d0fd33cc0be16dc6d5bebd9922ef91`](https://preprod.cardanoscan.io/transaction/aea63c4f5ba04f8c789232d67b05df2098d0fd33cc0be16dc6d5bebd9922ef91) |
+| store purchase: lock | settlement: an order for one mug from the demo store ($0.90 = 2.25 ADA, 2.295 ADA with fees) locked by the agent | [`667e2d079557471aec476f54476829e81514290964b6f4f559cb563ebca23784`](https://preprod.cardanoscan.io/transaction/667e2d079557471aec476f54476829e81514290964b6f4f559cb563ebca23784) |
+| store purchase: release | settlement: the same order released to the pool once the relayer paid the store | [`713a2e1441824d0c020a828c77f80b35f80c3e6908c2f7940dd26e1aaf0b1c6d`](https://preprod.cardanoscan.io/transaction/713a2e1441824d0c020a828c77f80b35f80c3e6908c2f7940dd26e1aaf0b1c6d) |
+| store purchase: payment on Base | USDC paid to the store's address on Base Sepolia by the relayer | [`8993c893fb3c96ffe5a21a9f2135c994cbbaa9afd7610bf0b58b232f6d5f25b1`](https://sepolia.basescan.org/tx/0x8993c893fb3c96ffe5a21a9f2135c994cbbaa9afd7610bf0b58b232f6d5f25b1) |
 
 Each validator ran at least once: `share` minted at launch and at the
 deposit, `pool` was spent by the deposit, and `settlement` was paid into by
@@ -474,6 +479,14 @@ just -f off-chain/Justfile stack-smoke                       # or: drive it end 
 4. A purchase whose provider goes down is cancelled and the money comes back, with no payment on Base.
 
 On **preprod**, with no devnet running, the same two commands use the Cauce instance Juli deployed (`off-chain/deployments/preprod.json`): put `MNEMONIC` (the relayer's key) and `DEMETER_API_KEY` in `off-chain/.env.local`, and the stack funds three test wallets from the relayer wallet, launches the agent's wallet once (remembered in the gitignored `off-chain/.stack/`) and runs the same story. Each step takes a block or more (about 20 s, sometimes over a minute), so a run takes about 8 minutes, and the pool of that deployment changes for real.
+
+### Stores
+
+`serve` also loads a demo store from `off-chain/stores/demo-store.csv` (four invented products, one sold out) next to the weather API, and the banner lists it. Ask Claude: *search the store for a mug and buy it*. The agent pays in ADA and the store is paid in USDC on Base Sepolia, through the same quote, buy, lock, pay and release flow as any API. Claude shows the total and asks before it spends; to skip that, say you approve the quoted total.
+
+- **Your own CSV:** columns `id,name,description,price_usd,stock`; the store's id and its `0x` payTo are arguments (`off-chain/src/mcp/store.ts`). One bad row rejects the whole file and names the line.
+- **WooCommerce:** set `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` (and optionally `WC_STORE_ID`, `WC_PAY_TO`) before `serve`. Only published, simple products in USD are imported. Stock is read once at start-up.
+- **Limit today:** the relayer's x402 payer refuses a payment above $1 (the library's default; #91), so dearer products can be found and quoted but their purchase is cancelled and refunded.
 
 One purchase spends the API's price in test USDC (0.80 by default; `PRICE_USD` changes it). On a devnet, tabs last minutes, not hours, because a young devnet's time horizon is short.
 
