@@ -24,6 +24,8 @@ export function registerSearch(server: McpServer, ctx: McpContext) {
         id: a.id,
         name: a.name,
         description: a.description,
+        // A store's product: its price and stock as the store's CSV said. The quote has the authoritative price.
+        ...(a.product ? { product: { store: a.product.storeId, priceUsd: a.product.priceUsd, stock: a.product.stock } } : {}),
         // "order": one call per purchase (quote, buy). "tab": prepay once, then many calls (open_tab, call_api).
         payment: a.gatewayRoute && ctx.tabs ? ["order", "tab"] : ["order"],
       }));

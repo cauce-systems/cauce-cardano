@@ -44,6 +44,8 @@ const options = {
   ...(process.env.PRICE_USD ? { priceUsd: process.env.PRICE_USD } : {}),
   ...(process.env.LOVELACE_PER_USD ? { lovelacePerUsd: BigInt(process.env.LOVELACE_PER_USD) } : {}),
   ...(mode === "serve" ? { ports: { mcp: Number(process.env.MCP_PORT ?? 4050), gateway: Number(process.env.GATEWAY_PORT ?? 4040), relayer: Number(process.env.RELAYER_PORT ?? 4030) } } : {}),
+  // Opt in: keep the store's stock across restarts (the file lives under .stack/, which is gitignored).
+  ...(process.env.STORE_STOCK_FILE ? { stockFile: process.env.STORE_STOCK_FILE } : {}),
   ...(process.env.MCP_TOKEN ? { mcpToken: process.env.MCP_TOKEN } : {}),
   say,
 };
@@ -79,9 +81,12 @@ The Cauce stack is up (${stack.label}).
   Gateway      ${stack.gatewayUrl}   (GET /routes)
   Relayer      ${stack.relayerUrl}   (GET /status)
   x402 API     ${stack.sellerUrl}   pays ${stack.merchant} on Base Sepolia, ${stack.priceUsd} USDC per call
+  Store        "${stack.store.storeId}", ${stack.store.products.length} products from a CSV, sold through the same x402 seller:
+${stack.store.apis.map((a) => `                 ${a.id.padEnd(16)} ${a.name} - $${a.product!.priceUsd}, ${stack.storeStock.left(a.product!.storeId, a.product!.sku)} in stock`).join("\n")}
   Pool         ${(Number(pool.value) / 1e6).toFixed(6)} ADA of value, ${(Number(pool.shares) / 1e6).toFixed(0)} shares
 
-Ask Claude to search for a weather API, quote it and buy it, or to open a tab and make calls.
+Try: "search the store for a mug and buy it". The agent pays in ADA and the store is paid in USDC on Base Sepolia.
+Or ask Claude to search for a weather API, quote it and buy it, or to open a tab and make calls.
 The relayer and the gateway log what they do below. Ctrl-C stops everything.
 `);
   // Say so whenever the pool's value changes: a purchase raises it by the pool fee.

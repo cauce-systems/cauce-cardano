@@ -4,9 +4,21 @@
 
 import express, { type Express } from "express";
 import { paymentMiddleware } from "@x402/express";
-import { x402ResourceServer, HTTPFacilitatorClient } from "@x402/core/server";
+import { x402ResourceServer, HTTPFacilitatorClient, type RouteConfig } from "@x402/core/server";
 import { registerExactEvmScheme } from "@x402/evm/exact/server";
+import type { StoreProduct } from "../mcp/store.js";
 import { BASE_SEPOLIA, DEFAULT_FACILITATOR_URL } from "./config.js";
+import { StockBook } from "./stock.js";
+
+/** A store that sells its products through x402: GET /store/<storeId>/products/<sku>, one paid route per product. */
+export interface StoreSellerOptions {
+  storeId: string;
+  /** EVM address the store is paid at. */
+  payTo: `0x${string}`;
+  products: StoreProduct[];
+  /** Units left per product. Defaults to a fresh in-memory book started from each product's stock. */
+  stock?: StockBook;
+}
 
 export interface SellerOptions {
   /** EVM address that receives the USDC. */
@@ -14,6 +26,8 @@ export interface SellerOptions {
   /** Dollar price, e.g. "$0.001". */
   price?: string;
   facilitatorUrl?: string;
+  /** Stores that sell products on this same server, next to GET /quote. */
+  stores?: StoreSellerOptions[];
 }
 
 export function createSeller(opts: SellerOptions): Express {
@@ -25,13 +39,38 @@ export function createSeller(opts: SellerOptions): Express {
     networks: [BASE_SEPOLIA],
   });
 
+  const productRoutes: Record<string, RouteConfig> = {};
+  const lookup = new Map<string, { store: StoreSellerOptions; product: StoreProduct; stock: StockBook }>();
+  for (const store of opts.stores ?? []) {
+    const stock = store.stock ?? new StockBook();
+    for (const product of store.products) {
+      stock.init(store.storeId, product.sku, product.stock);
+      lookup.set(`${store.storeId}/${product.sku}`, { store, product, stock });
+      productRoutes[`GET /store/${store.storeId}/products/${product.sku}`] = {
+        accepts: { scheme: "exact", price: `$${product.priceUsd}`, network: BASE_SEPOLIA, payTo: store.payTo },
+        description: `${product.name} (store ${store.storeId})`,
+        mimeType: "application/json",
+      };
+    }
+  }
+
   const app = express();
   app.get("/health", (_req, res) => {
     res.json({ ok: true });
   });
+  // Before any payment is asked: an unknown product is a 404, a sold-out one a clear 409. Nothing is charged for either.
+  app.get("/store/:storeId/products/:sku", (req, res, next) => {
+    const item = lookup.get(`${req.params.storeId}/${req.params.sku}`);
+    if (!item) return void res.status(404).json({ error: "No such store or product" });
+    if (!item.stock.available(item.store.storeId, item.product.sku)) {
+      return void res.status(409).json({ error: `Out of stock: ${item.product.name} is sold out. No payment was taken.` });
+    }
+    next();
+  });
   app.use(
     paymentMiddleware(
       {
+        ...productRoutes,
         "GET /quote": {
           accepts: { scheme: "exact", price, network: BASE_SEPOLIA, payTo: opts.payTo },
           description: "Cauce demo API: a priced quote for an item",
@@ -46,6 +85,21 @@ export function createSeller(opts: SellerOptions): Express {
     const asked = Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === "string"));
     const item = typeof req.query.item === "string" ? req.query.item : "unknown";
     res.json({ item, ...asked, price, paidAt: new Date().toISOString() });
+  });
+  // Runs once the payment is verified, before it settles. The unit is held while the payment settles; the stock
+  // goes down only if the facilitator confirms it (the PAYMENT-RESPONSE header), and a failed one frees the unit.
+  app.get("/store/:storeId/products/:sku", (req, res) => {
+    const item = lookup.get(`${req.params.storeId}/${req.params.sku}`)!;
+    const { storeId } = item.store;
+    const { sku } = item.product;
+    if (!item.stock.hold(storeId, sku)) {
+      return void res.status(409).json({ error: `Out of stock: ${item.product.name} is sold out. No payment was taken.` });
+    }
+    res.once("close", () => {
+      item.stock.release(storeId, sku);
+      if (res.statusCode === 200 && res.getHeader("PAYMENT-RESPONSE")) item.stock.take(storeId, sku);
+    });
+    res.json({ store: storeId, sku, name: item.product.name, description: item.product.description, priceUsd: item.product.priceUsd, paidAt: new Date().toISOString() });
   });
   return app;
 }

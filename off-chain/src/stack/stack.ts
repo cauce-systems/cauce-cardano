@@ -7,6 +7,7 @@
 
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createServer, type Server } from "node:http";
 
 import { serve } from "@hono/node-server";
@@ -14,10 +15,12 @@ import { deserializeAddress, MeshWallet, type NetworkInput, pubKeyAddress, seria
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 import { createSeller } from "../base/seller.js";
+import { StockBook } from "../base/stock.js";
 import { type Chain, fetchPool, launchCauce } from "../cauce-deploy.js";
 import { SqliteTabStore } from "../gateway/store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "../gateway/wire.js";
 import { parseCatalog } from "../mcp/catalog.js";
+import { type ParsedStore, parseStoreCsv } from "../mcp/store.js";
 import { QuoteStore } from "../mcp/quotes.js";
 import { createMcpApp } from "../mcp/server.js";
 import { chainParts, relayerClient, tabsContext } from "../mcp/wire.js";
@@ -49,6 +52,10 @@ export type StackOptions = {
   /** Fixed ports for the three HTTP faces; 0 (default) picks free ones. */
   ports?: { mcp?: number; gateway?: number; relayer?: number };
   mcpToken?: string;
+  /** The store that sells through the x402 seller: its id and CSV catalog (default: stores/demo-store.csv as "demo"). */
+  store?: { storeId: string; csvFile: string };
+  /** Keep the store's stock in this file (under .stack/), so a restart doesn't resell. In memory when omitted. */
+  stockFile?: string;
   /** Progress lines while the stack is being built, and from the relayer and gateway afterwards. */
   say?: (line: string) => void;
 };
@@ -71,6 +78,9 @@ export type Stack = {
   /** The x402 seller: stop it to simulate a provider that goes down. */
   seller: Server;
   sellerUrl: string;
+  /** The CSV store the seller also sells, and its stock. */
+  store: ParsedStore;
+  storeStock: StockBook;
   mcpUrl: string;
   mcpToken: string;
   gatewayUrl: string;
@@ -222,9 +232,18 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
 
   say("Starting the provider's x402 API (Base Sepolia) and its plain API behind the gateway");
   const merchant = privateKeyToAccount(generatePrivateKey()).address;
-  const seller = createSeller({ payTo: merchant, price: `$${priceUsd}` }).listen(0);
+  const storeSpec = o.store ?? { storeId: "demo", csvFile: fileURLToPath(new URL("../../stores/demo-store.csv", import.meta.url)) };
+  const csvText = readFileSync(storeSpec.csvFile, "utf8");
+  const storeStock = new StockBook(o.stockFile ? { file: o.stockFile } : {});
+  const seller = createSeller({
+    payTo: merchant,
+    price: `$${priceUsd}`,
+    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: "http://seller.invalid" }).products, stock: storeStock }],
+  }).listen(0);
   await new Promise((r) => seller.once("listening", r));
-  const sellerUrl = `http://127.0.0.1:${(seller.address() as { port: number }).port}/quote`;
+  const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
+  const sellerUrl = `${sellerOrigin}/quote`;
+  const csvStore = parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin });
   const upstream = createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ forecast: "sunny", path: req.url }));
@@ -284,6 +303,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
           payTo: merchant,
           gatewayRoute: "weather",
         },
+        ...csvStore.apis,
       ]),
       quotes: new QuoteStore(),
       relayer: relayerClient(relayerUrl),
@@ -313,6 +333,8 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     merchant,
     seller,
     sellerUrl,
+    store: csvStore,
+    storeStock,
     mcpUrl,
     mcpToken,
     gatewayUrl,
