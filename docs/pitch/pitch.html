@@ -201,11 +201,11 @@
   <p class="body" style="margin-bottom:16px">AlphaGrowth's DeFi audit, cited in the hackathon kickoff, scores <b>Cardano 51.3 / 100</b> (Ethereum 96.3, Sui 72.3). The kickoff suggests six dApps in its weakest categories. Cauce covers three and part of a fourth.</p>
   <div class="tcard">
     <table class="tight" style="font-size:15px">
-      <tr><th>Category</th><th class="r">Score</th><th>Suggested dApp</th><th>What Cauce has</th><th>ContractsLibrary</th><th></th></tr>
-      <tr><td><b>Incentives &amp; points</b></td><td class="r"><b>28.8</b></td><td>On-chain loyalty points</td><td>Points minted in the release itself, spent for a fee discount and burned; a leaderboard</td><td>No: our own <span class="mono">settlement</span> policy</td><td><span class="badge b-ok">Yes</span></td></tr>
-      <tr><td><b>RWA &amp; tokenization</b></td><td class="r"><b>42.5</b></td><td>Tokenised revenue shares</td><td>The pool's <span class="mono">share</span> token: the 1% pool fee raises its value without minting more</td><td>No: our own <span class="mono">share</span> policy</td><td><span class="badge b-ok">Yes</span></td></tr>
-      <tr><td><b>Multisig &amp; treasury</b></td><td class="r"><b>43.8</b></td><td>Community-run protocol</td><td>Fees and caps on-chain, changed only after a delay. Cauce's key controls them today; a DAO is roadmap</td><td><b>Settings</b></td><td><span class="badge b-warn">Partly</span></td></tr>
-      <tr><td><b>Wallets</b></td><td class="r"><b>50.0</b></td><td>Business smart accounts</td><td>The agent's mandate wallet: spending caps in ADA and an allow-list of scripts</td><td><b>Smart wallet</b> + <b>Settings</b></td><td><span class="badge b-ok">Yes</span></td></tr>
+      <tr><th>Category</th><th class="r">Score</th><th>Suggested dApp</th><th>What Cauce has</th><th></th></tr>
+      <tr><td><b>Incentives &amp; points</b></td><td class="r"><b>28.8</b></td><td>On-chain loyalty points</td><td>Points minted in the release itself, spent for a fee discount and burned; a leaderboard</td><td><span class="badge b-ok">Yes</span></td></tr>
+      <tr><td><b>RWA &amp; tokenization</b></td><td class="r"><b>42.5</b></td><td>Tokenised revenue shares</td><td>The pool's <span class="mono">share</span> token: the 1% pool fee raises its value without minting more</td><td><span class="badge b-ok">Yes</span></td></tr>
+      <tr><td><b>Multisig &amp; treasury</b></td><td class="r"><b>43.8</b></td><td>Community-run protocol</td><td>Fees and caps in a ContractsLibrary Settings contract, changed only after a delay. Cauce's key controls them today; a DAO is roadmap</td><td><span class="badge b-warn">Partly</span></td></tr>
+      <tr><td><b>Wallets</b></td><td class="r"><b>50.0</b></td><td>Business smart accounts</td><td>The agent's mandate wallet, a ContractsLibrary smart wallet: spending caps in ADA and an allow-list of scripts</td><td><span class="badge b-ok">Yes</span></td></tr>
     </table>
   </div>
   <div class="flow" style="margin-top:18px">
@@ -272,7 +272,7 @@
 
 <!-- 7. Loyalty points -->
 <section class="slide">
-  <p class="kicker">Loyalty points · event-triggered on-chain assets</p>
+  <p class="kicker">Loyalty points · minted by the purchase itself</p>
   <h2 style="margin-bottom:22px">Points are minted only when an order is released.</h2>
   <div class="grid" style="grid-template-columns: 1fr 1.05fr; gap:30px">
     <div>
@@ -295,7 +295,7 @@
       <p class="small" style="margin-top:10px"><b>Sample data in this screenshot.</b> The screen reads preprod by default, where nobody holds points today: the only 10 minted were burned.</p>
     </div>
   </div>
-  <p class="small" style="margin-top:16px">The policy is our own <span class="mono">settlement</span> script, not a ContractsLibrary contract. Points from an agent's purchases go to the wallet's owner, who can spend them on orders they lock themselves: orders from the mandate wallet carry ADA only. The demo stack's relayer pays orders of up to 5 ADA, below the 10 ADA that earns points, so we released these two by hand to test the contract: our own test wallet as buyer, placeholder Base hashes, no API paid.</p>
+  <p class="small" style="margin-top:16px">The policy is our own <span class="mono">settlement</span> script. Points from an agent's purchases go to the wallet's owner, who can spend them on orders they lock themselves: orders from the mandate wallet carry ADA only. The demo stack's relayer pays orders of up to 5 ADA, below the 10 ADA that earns points, so we released these two by hand to test the contract: our own test wallet as buyer, placeholder Base hashes, no API paid.</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>spec/settlement.md › Points · 7</span></div>
 </section>
 
