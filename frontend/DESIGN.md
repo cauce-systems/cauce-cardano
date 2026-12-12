@@ -11,18 +11,44 @@ component in `src/ui`. Don't solve it inside the screen.
 
 - **One accent.** Green (`accent`) marks what matters: the primary action, the
   highlighted bar, the active tab. Everything else is ink and grey.
-- **Type.** Instrument Sans for the interface. Newsreader, a reading serif, for
-  page titles and headline numbers only, never for data in tables.
+- **Type.** Geist for everything, one family. Titles and headline numbers are
+  semibold. No italics.
+- **Icons** come from Phosphor, through `src/ui/icons.tsx`.
 - **Numbers** use tabular figures (`tabular-nums`) and say their unit:
   `48,210 ADA`, not `48210`.
-- **Surfaces.** The page is near-white (`ground`); cards are white with a
-  hairline (`shadow-card`), not a grey box. The sidebar is graphite in both
-  themes.
+- **Surfaces.** A slow green current (`FlowBackground`, in `AppShell`) runs
+  behind every screen. Boxes on the page are liquid glass (the `glass` utility:
+  `Card`, `Metric`, `DataTable`). What opens on top of them (dialogs, toasts,
+  inputs) stays solid, so it reads at once.
+- With reduced motion the current stands still; with reduced transparency the
+  glass turns solid.
 - **Dark theme** follows the system, or `data-theme="dark"` on `<html>`. A new
   token goes in all three blocks of `tokens.css`.
 - **Controls are 44px tall** (36px for `size="sm"`), inputs use 16px text so
   phones don't zoom.
 - **Phone first.** `narrow:` and `wide:` (768px) are the only breakpoints.
+
+## Menu
+
+- It floats at the top of every screen, at every width, and stays there on
+  scroll. Never a sidebar.
+- On a phone the links open in a full height panel. Escape, a link or the
+  toggle closes it.
+- Changing screen starts at the top of the new one.
+
+## Overview page
+
+The front page (`src/screens/overview`) follows the `landing-page-design` skill
+(github.com/elayadesign/ai-design-skills).
+
+- Text uses a named style from `tokens.css` (`heading-1`, `title-3`, `body-3`),
+  never a loose size and weight.
+- One primary action, "Explore the pool", and a secondary one, "Start with your
+  agent", that goes to the prompt. The same pair at the top and the bottom.
+- The heading is moving metal (`text-metal`), used here only. With reduced
+  motion it stands still.
+- The words live in `content.ts`. Every number there comes from the specs or
+  the pitch; nothing is invented or forecast.
 
 ## Messages
 

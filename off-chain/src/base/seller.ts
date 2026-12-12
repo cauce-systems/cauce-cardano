@@ -97,7 +97,10 @@ export function createSeller(opts: SellerOptions): Express {
     }
     res.once("close", () => {
       item.stock.release(storeId, sku);
-      if (res.statusCode === 200 && res.getHeader("PAYMENT-RESPONSE")) item.stock.take(storeId, sku);
+      if (res.statusCode === 200 && res.getHeader("PAYMENT-RESPONSE") && !item.stock.take(storeId, sku)) {
+        // Should not happen (the unit was held). If it does, money was taken for something we no longer have.
+        console.error(`[store ${storeId}] OVERSOLD: a payment for "${sku}" settled but the stock was already 0. Refund the buyer by hand.`);
+      }
     });
     res.json({ store: storeId, sku, name: item.product.name, description: item.product.description, priceUsd: item.product.priceUsd, paidAt: new Date().toISOString() });
   });

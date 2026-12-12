@@ -215,8 +215,9 @@ just frontend
   and dashboard tests (vitest), and the devnet stage: the scaffold's smoke
   test and the off-chain devnet end-to-end suites, on a throwaway devnet.
 - `just frontend` starts the dashboard at http://localhost:5173. Open
-  `#/pool` and `#/providers` from the sidebar. Both screens show a
-  **Sample data** badge: they don't read the chain yet (#44, #46). It needs
+  `#/pool` and `#/providers` from the menu. The pool is read from
+  preprod; the providers show a **Sample data** badge until a gateway is
+  connected (#46). It needs
   no key (it uses Koios); to use your own preprod Blockfrost key, copy
   `frontend/.env.example` to `frontend/.env.local` and set
   `VITE_BLOCKFROST_PROJECT_ID`.
@@ -395,7 +396,7 @@ In use today:
 | [Yaci DevKit](https://devkit.yaci.xyz) | 0.12.0 | Local devnet and integration test |
 | [cardano-init](https://github.com/input-output-hk/cardano-init) | — | Project scaffold (first commit) |
 | [Vite](https://vite.dev), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com) | see `frontend/package.json` | Dashboard |
-| [Radix UI](https://www.radix-ui.com) primitives, [Lucide](https://lucide.dev) icons, `clsx`, `tailwind-merge`, Fontsource (Instrument Sans, Newsreader) | see `frontend/package.json` | Dashboard components and fonts |
+| [Radix UI](https://www.radix-ui.com) primitives, [Phosphor](https://phosphoricons.com) icons, `clsx`, `tailwind-merge`, Fontsource (Geist) | see `frontend/package.json` | Dashboard components and fonts |
 | [Vitest](https://vitest.dev) | see `package.json` files | Off-chain and dashboard tests |
 | [x402](https://github.com/coinbase/x402) `@x402/core`, `@x402/fetch`, `@x402/evm`, `@x402/express`, and [viem](https://viem.sh), [Express](https://expressjs.com) | 2.33.0, viem 2.58.11, Express 5.3.0 | Our x402 seller and the payer helper on Base Sepolia (`off-chain/src/base/`); the relayer pays with them, and Express serves the relayer's HTTP API |
 | The public x402 facilitator (`x402.org/facilitator`) | — | Settles the relayer's x402 payments on Base Sepolia |

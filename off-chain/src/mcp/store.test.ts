@@ -89,7 +89,16 @@ describe("a store catalog in the MCP server", () => {
     expect(searchApis(store.apis, "lamp").map((a) => a.id)).toEqual(["demo-lamp"]);
   });
 
-  function app(want: { payTo: string }) {
+  it("search shows the live stock when the server knows it", async () => {
+    const live = new Map([["mug", 1]]);
+    const a = app({ payTo: PAY_TO }, (_store, sku) => live.get(sku) ?? 0);
+    const c = await connect(a);
+    expect((await call(c, "search", { query: "mug" })).data.apis[0].product.stock).toBe(1);
+    live.set("mug", 0);
+    expect((await call(c, "search", { query: "mug" })).data.apis[0].product.stock).toBe(0);
+  });
+
+  function app(want: { payTo: string }, stockOf?: McpContext["stockOf"]) {
     const ctx: McpContext = {
       catalog: store.apis,
       quotes: new QuoteStore(),
@@ -100,6 +109,7 @@ describe("a store catalog in the MCP server", () => {
       buyerAddress: "addr_test1buyer",
       now: () => Date.now(),
       config: { lovelacePerUsd: 3_000_000n, minPriceLovelace: 2_000_000n, quoteTtlMs: 120_000, orderTtlMs: 600_000, waitMs: 50, pollMs: 5 },
+      ...(stockOf ? { stockOf } : {}),
     };
     return createMcpApp(ctx, "test-token-0123456789");
   }

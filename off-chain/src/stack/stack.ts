@@ -247,16 +247,17 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   });
   const ids = [storeSpec.storeId, ...extras.map((e) => e.storeId)];
   if (new Set(ids).size !== ids.length) throw new Error(`Store ids must be different from each other: ${ids.join(", ")}`);
+  const parsed = parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: "http://seller.invalid" });
   const seller = createSeller({
     payTo: merchant,
     price: `$${priceUsd}`,
-    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: "http://seller.invalid" }).products, stock: storeStock }, ...extras.map((e) => ({ ...e, stock: storeStock }))],
+    stores: [{ storeId: storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map((x) => ({ ...x, stock: storeStock }))],
   }).listen(0);
   await new Promise((r) => seller.once("listening", r));
   const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
   const sellerUrl = `${sellerOrigin}/quote`;
-  const csvStore = parseStoreCsv(csvText, { storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin });
-  const extraStores = extras.map((e) => storeFromProducts({ storeId: e.storeId, payTo: e.payTo, baseUrl: sellerOrigin }, e.products));
+  const csvStore = storeFromProducts({ storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin }, parsed.products);
+  const extraStores = extras.map((x) => storeFromProducts({ storeId: x.storeId, payTo: x.payTo, baseUrl: sellerOrigin }, x.products));
   const upstream = createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ forecast: "sunny", path: req.url }));
@@ -320,6 +321,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
         ...extraStores.flatMap((e) => e.apis),
       ]),
       quotes: new QuoteStore(),
+      stockOf: (storeId, sku) => storeStock.left(storeId, sku),
       relayer: relayerClient(relayerUrl),
       ...chainParts(wire),
       tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: timing.tabHours.min, defaultHours: timing.tabHours.default, maxHours: timing.tabHours.max } }),
