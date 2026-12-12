@@ -21,7 +21,9 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 > demo store, with payments in test USDC on Base Sepolia, and we have deposited
 > and redeemed from the dashboard with Lace. Everything uses test funds. The
 > table in [What works today](#what-works-today) says what runs, where, and
-> what is still pending.
+> what is still pending. The dashboard and the stack are also hosted, on
+> preprod and Base Sepolia: [JUDGES.md](JUDGES.md) has the links and one
+> purchase checked on both chains.
 
 ## Contents
 
@@ -301,7 +303,7 @@ builders check them, and money sent with an unreadable label can be lost.
 | Devnet end-to-end tests: lock, release, refund, tab claim and close, deposit, rebalance, redeem | Done on a devnet. They run in `just test` (devnet stage) when `yaci-devkit` is installed and skip otherwise, as in CI. The relayer suites and the MCP buy suite (`mcp.devnet`) also need `EVM_KEY_FILE` (a funded Base Sepolia key) and skip without it. | #15 (PR #76) |
 | Test bench: a local page that runs every transaction by hand, on a devnet or preprod (`just -f off-chain/Justfile bench`) | Done | #60 (PR #63) |
 | Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Done. Reads the preprod pool live; sample data on a local devnet. A [deposit](https://preprod.cardanoscan.io/transaction/b3f5d39d6669ca97abb2fb8bd0a8b3e5e395735492a2b6e6b01c154d7a949f72) and a [redemption](https://preprod.cardanoscan.io/transaction/00c4a2c5ff00bf698a22b45d4433817715992e85bfc5688dc02b2e33d7a9885b) were made from it on preprod with Lace | #23, #44 (PR #80) |
-| Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Shows **sample data** by default, and live data on a devnet with a gateway (`GATEWAY_URL` in `.env`). Live data on preprod is pending | #24, #46 (PR #87, open) |
+| Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Reads the gateway live when `GATEWAY_URL` is in `.env` (a gateway on a devnet, or the hosted stack's gateway on preprod, which the hosted dashboard uses); **sample data** otherwise | #24, #46 (PR #87) |
 | Dashboard: **Stores** screen (`#/stores`): each store's products with live stock and units sold, orders and revenue in USD, latest purchases | Reads the stack's `GET /stores` and the relayer's `GET /public/store-orders` when `STORES_URL` and `RELAYER_URL` are in `.env` (the stack writes them while it runs and blanks them on exit); sample data otherwise. Checked on preprod after buying a mug | #93 (PR #98) |
 | Dashboard look: one visual language across the front page and every screen (type, spacing, glass cards, buttons, inputs, tables, empty states) | Done, checked on screen at 1440, 900 and 500 px | #94 (PR #96) |
 | `just frontend` starts the dashboard with one command | Done | #25 |
@@ -360,8 +362,8 @@ just frontend
 - `just frontend` starts the dashboard at http://localhost:5173. Open
   the screens from the menu. The pool and the loyalty points are read from
   preprod. The stores are live if the stack was running when you started the
-  dashboard. Anything else shows a **Sample data** badge, like the providers
-  today (#46). It needs
+  dashboard, and so are the providers if `GATEWAY_URL` is set. Anything else
+  shows a **Sample data** badge. It needs
   no key (it uses Koios); to use your own preprod Blockfrost key, copy
   `frontend/.env.example` to `frontend/.env.local` and set
   `VITE_BLOCKFROST_PROJECT_ID`.
@@ -677,6 +679,7 @@ The scaffold's devnet component and `just` wiring were kept and adjusted.
 
 > **Placeholders, filled in before the freeze.**
 
+- Judges' tour: [`JUDGES.md`](JUDGES.md), a 10-minute walk through the hosted dashboard and a purchase checked on Cardano and Base. How it is hosted: [`deploy/README.md`](deploy/README.md)
 - Demo video: _TBD (#27)_
 - Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect GitHub on Dec 11 2026 (#29)
 - Final commit SHA: _TBD (#28)_
