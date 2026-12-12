@@ -1,8 +1,9 @@
 # Pitch deck
 
-- [`cauce-pitch.pdf`](cauce-pitch.pdf): the deck, 13 slides, 16:9.
+- [`cauce-pitch.pdf`](cauce-pitch.pdf): the deck, 15 slides, 16:9.
 - [`pitch.html`](pitch.html): its source. One `<section class="slide">` per page.
-- `img/`: dashboard screenshots (`#/pool`, `#/providers`, light theme, sample data).
+- `img/`: dashboard screenshots, light theme: `#/pool` read live from preprod on
+  Dec 11; `#/points` and `#/providers` on sample data (they say so).
 - `fonts/`: Instrument Sans and Newsreader, the dashboard's fonts (SIL Open Font License, see the `LICENSE-*` files).
 
 Re-export from the repository root:
@@ -15,20 +16,31 @@ It prints `pitch.html` with headless Chrome (`export.sh`); set `CHROME` to the
 binary if it isn't found. Open `pitch.html` in a browser to preview.
 
 Every figure comes from `spec/settlement.md`, `spec/pool.md`,
-`docs/how-it-works.md` or `README.md`.
+`docs/how-it-works.md`, `README.md`, `off-chain/src/points.ts` (the 1.5 ADA
+sent with new points, the 10 ADA minimum) or the pull requests a slide names.
+Slide 4's category scores come from slide 5 of the
+[hackathon kickoff](https://alwaystrue.io/hackathon/kickoff).
 The yield scenario's volumes and pool size are assumptions, and the slide says
-so. Slides 3, 4, 9, 10, 12 and 13 carry status: when any issue named on them
-changes state, update them to match GitHub (the README's "What works today"
-lags behind on Dec 11), then re-export.
+so. Slides 3, 4, 5, 7, 8, 10, 11, 12, 13, 14 and 15 carry status: when an issue
+named on them changes state, update them to match GitHub, then re-export.
 
-To refresh the screenshots, with `just frontend` running:
+To refresh the screenshots, with `just frontend` running (reading preprod, so `INDEXER_URL` and
+`GATEWAY_URL` blank in `.env`):
 
 ```bash
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --blink-settings=preferredColorScheme=1 --force-device-scale-factor=2 --window-size=1440,900 --virtual-time-budget=6000 --screenshot=docs/pitch/img/pool.png "http://localhost:5173/#/pool"
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --blink-settings=preferredColorScheme=1 --force-device-scale-factor=2 --window-size=1440,900 --virtual-time-budget=20000 --screenshot=docs/pitch/img/pool.png "http://localhost:5173/#/pool"
 ```
 
 ```bash
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --blink-settings=preferredColorScheme=1 --force-device-scale-factor=2 --window-size=1440,900 --virtual-time-budget=6000 --screenshot=docs/pitch/img/providers.png "http://localhost:5173/#/providers"
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --blink-settings=preferredColorScheme=1 --force-device-scale-factor=2 --window-size=1440,900 --virtual-time-budget=20000 --screenshot=docs/pitch/img/providers.png "http://localhost:5173/#/providers"
+```
+
+The points screen reads preprod too, where nobody holds points. For the sample
+data in the deck, start the dashboard with any value that isn't a policy id,
+`VITE_POINTS_POLICY=sample just frontend`, then:
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --blink-settings=preferredColorScheme=1 --force-device-scale-factor=2 --window-size=1440,900 --virtual-time-budget=20000 --screenshot=docs/pitch/img/points.png "http://localhost:5173/#/points"
 ```
 
 On Linux containers or CI, add `--no-sandbox` through `CHROME_FLAGS`.
