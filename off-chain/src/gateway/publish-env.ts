@@ -54,3 +54,27 @@ export function publishGatewayUrlWhileRunning(url: string, onStop: () => void, e
   });
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => (blank(), onStop()));
 }
+
+/**
+ * Publish several keys (the stack's STORES_URL and RELAYER_URL) and blank them
+ * when the process exits, however it ends. The caller handles its own signals;
+ * a process that exits runs the "exit" handler.
+ */
+export function publishEnvKeysWhileRunning(values: Record<string, string>, envPath = ROOT_ENV): void {
+  const write = (v: (key: string) => string) => {
+    let text = existsSync(envPath) ? readFileSync(envPath, "utf8") : "";
+    for (const key of Object.keys(values)) text = setEnvKey(text, key, v(key));
+    writeFileSync(envPath, text);
+  };
+  write((k) => values[k]!);
+  let blanked = false;
+  process.on("exit", () => {
+    if (blanked) return;
+    blanked = true;
+    try {
+      write(() => "");
+    } catch {
+      /* nothing more to do while exiting */
+    }
+  });
+}

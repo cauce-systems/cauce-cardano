@@ -2,9 +2,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { publishGatewayUrl, setEnvKey } from "./publish-env.js";
+import { publishEnvKeysWhileRunning, publishGatewayUrl, setEnvKey } from "./publish-env.js";
 
 describe("publishing GATEWAY_URL in the root .env", () => {
   it("replaces the key in place and keeps every other line", () => {
@@ -26,6 +26,28 @@ describe("publishing GATEWAY_URL in the root .env", () => {
       publishGatewayUrl("", path);
       expect(readFileSync(path, "utf8")).toBe("INDEXER_URL=\nGATEWAY_URL=\n");
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("publishing several keys while the stack runs", () => {
+  it("writes STORES_URL and RELAYER_URL, then blanks both on exit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "stack-env-"));
+    const handlers: (() => void)[] = [];
+    const spy = vi.spyOn(process, "on").mockImplementation(((event: string, fn: () => void) => {
+      if (event === "exit") handlers.push(fn);
+      return process;
+    }) as never);
+    try {
+      const path = join(dir, ".env");
+      writeFileSync(path, "GATEWAY_URL=g\nSTORES_URL=\n");
+      publishEnvKeysWhileRunning({ STORES_URL: "http://s", RELAYER_URL: "http://r" }, path);
+      expect(readFileSync(path, "utf8")).toBe("GATEWAY_URL=g\nSTORES_URL=http://s\nRELAYER_URL=http://r\n");
+      handlers[0]!();
+      expect(readFileSync(path, "utf8")).toBe("GATEWAY_URL=g\nSTORES_URL=\nRELAYER_URL=\n");
+    } finally {
+      spy.mockRestore();
       rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -33,7 +33,9 @@ export function createIntake(book: OrderBook, ledger: Ledger): Express {
   });
 
   // What the relayer did, for the dashboard and for debugging.
+  // Read-only, so any page may read it (CORS for GET): the dashboard's stores screen shows the purchases.
   app.get("/status", (_req, res) => {
+    res.set("access-control-allow-origin", "*");
     res.json({ registered: book.size, ledger: ledger.all() });
   });
 

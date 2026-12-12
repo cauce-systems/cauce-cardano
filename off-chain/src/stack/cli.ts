@@ -13,6 +13,7 @@ import { config as loadDotenv } from "dotenv";
 
 import type { ParsedStore, StoreProduct } from "../mcp/store.js";
 import { fetchWooProducts } from "../mcp/woocommerce.js";
+import { publishEnvKeysWhileRunning } from "../gateway/publish-env.js";
 import { smoke } from "./smoke.js";
 import { provisionPreprod } from "./preprod.js";
 import { provisionDevnet, startServices } from "./stack.js";
@@ -86,6 +87,8 @@ if (mode === "smoke") {
     process.exit(1);
   }
 } else {
+  // For the dashboard's Stores screen (golden rule 3): published while the stack runs, blanked when it stops.
+  publishEnvKeysWhileRunning({ STORES_URL: stack.storesUrl, RELAYER_URL: stack.relayerUrl });
   const pool = await stack.poolView();
   const shelf = (s: ParsedStore) => s.apis.map((a) => `                 ${a.id.padEnd(24)} ${a.name} - $${a.product!.priceUsd}, ${stack.storeStock.left(a.product!.storeId, a.product!.sku)} in stock`).join("\n");
   const wooBanner = stack.extraStores
@@ -100,6 +103,7 @@ The Cauce stack is up (${stack.label}).
   MCP server   ${stack.mcpUrl}
   Gateway      ${stack.gatewayUrl}   (GET /routes)
   Relayer      ${stack.relayerUrl}   (GET /status)
+  Stores       ${stack.storesUrl}/stores   (GET, read-only: the catalog with live stock)
   x402 API     ${stack.sellerUrl}   pays ${stack.merchant} on Base Sepolia, ${stack.priceUsd} USDC per call
   Store        "${stack.store.storeId}", ${stack.store.products.length} products from a CSV, sold through the same x402 seller:
 ${stack.store.apis.map((a) => `                 ${a.id.padEnd(16)} ${a.name} - $${a.product!.priceUsd}, ${stack.storeStock.left(a.product!.storeId, a.product!.sku)} in stock`).join("\n")}
