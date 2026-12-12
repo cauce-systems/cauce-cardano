@@ -11,8 +11,10 @@
 //    never gives a sold unit back. If the shop owner also lowers the count by hand for a Cauce sale,
 //    that unit is counted twice: we under-sell, never over-sell.
 //  - If the shop can not be read, the last known stock stays and a line is logged: a shop that is
-//    down must not empty the shelf, and the seller's own book still stops a double sale of the units
-//    Cauce knows about.
+//    down (or answering with nothing) must not empty the shelf, and the seller's own book still stops a
+//    double sale of the units Cauce knows about.
+//  - A unit the shop sells elsewhere while a Cauce payment is in flight can still make that payment
+//    settle on an empty shelf; the seller logs OVERSOLD (base/seller.ts) and it is refunded by hand.
 
 import type { StockBook } from "../base/stock.js";
 import type { StoreProduct } from "./store.js";
@@ -51,7 +53,12 @@ export function wooStockSync(o: { book: StockBook; shops: WooShop[]; minInterval
       o.log?.(`[store ${s.shop.storeId}] could not re-read the shop's stock, keeping the last known: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
+    if (products.length === 0 && s.shop.imported.length > 0) {
+      o.log?.(`[store ${s.shop.storeId}] the shop answered with no products, keeping the last known stock`);
+      return;
+    }
     const inShop = new Map(products.map((p) => [p.sku, p.stock]));
+    try {
     for (const imported of s.shop.imported) {
       const sku = imported.sku;
       // What left the book since we last set it was sold through Cauce.
@@ -60,6 +67,9 @@ export function wooStockSync(o: { book: StockBook; shops: WooShop[]; minInterval
       const next = Math.max(0, (inShop.get(sku) ?? 0) - sold); // gone from the shop: sold out
       o.book.set(s.shop.storeId, sku, next);
       s.lastSet.set(sku, next);
+    }
+    } catch (e) {
+      o.log?.(`[store ${s.shop.storeId}] could not save the refreshed stock, keeping the last known: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

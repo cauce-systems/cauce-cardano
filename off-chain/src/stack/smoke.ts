@@ -142,11 +142,12 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
   const lateLock = BigInt(lateQuote.data!.total.lovelace);
   const notebookStock = book.left(stack.store.storeId, "notebook");
   book.set(stack.store.storeId, "notebook", 0); // sold elsewhere after the quote
+  let lateRefunded = 0n;
+  try {
   const lateOwnerBefore = await stack.lovelaceAt(stack.ownerAddress);
   const lateUsdcBefore = await merchantUsdc();
   const lateBuy = await call("buy", { quoteId: lateQuote.data!.quoteId });
   expect(lateBuy.isError && /returned/.test(lateBuy.text), `the buy of a sold-out product says the money came back (${lateBuy.text})`);
-  let lateRefunded = 0n;
   for (const stop = Date.now() + stack.timing.settleWaitMs; Date.now() < stop; ) {
     lateRefunded = (await stack.lovelaceAt(stack.ownerAddress)) - lateOwnerBefore;
     if (lateRefunded >= lateLock) break;
@@ -154,7 +155,9 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
   }
   expect(lateRefunded === lateLock, `the whole lock came back (${lateRefunded} vs ${lateLock})`);
   expect((await merchantUsdc()) === lateUsdcBefore, "no USDC was paid on Base for the sold-out product");
-  book.set(stack.store.storeId, "notebook", notebookStock);
+  } finally {
+    book.set(stack.store.storeId, "notebook", notebookStock); // a failed step must not leave the shelf empty for the next run
+  }
   prove(`Sold out after the quote: the seller answered 409 before any payment, the relayer cancelled and ${ada(lateRefunded)} came back, with no payment on Base`);
 
   // ---- a failed purchase is refunded
