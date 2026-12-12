@@ -189,7 +189,7 @@ function MetricsSkeleton() {
   return (
     <SkeletonRegion label="Loading the API providers" className="grid grid-cols-2 gap-3 wide:grid-cols-4">
       {[0, 1, 2, 3].map((i) => (
-        <div key={i} className="grid gap-2 rounded-lg bg-surface p-4 shadow-card">
+        <div key={i} className="grid gap-2 glass rounded-2xl p-4">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-7 w-32" />
           <Skeleton className="h-4 w-28" />
