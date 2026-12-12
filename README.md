@@ -14,13 +14,14 @@ Built for the Cardano DevX Hackathon (December 2026) on the
 [cardano-init](https://github.com/input-output-hk/cardano-init) scaffold:
 Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 
-> **Status, Dec 11 2026: work in progress.** The three validators are
-> implemented, tested and deployed on preprod. The relayer, the API gateway
-> and the MCP server are merged and start together with one command on a
-> local devnet; they have not run against preprod yet. The dashboard runs on
-> sample data. The table in [What works today](#what-works-today) says
-> exactly what runs and what is pending, with the issue that tracks each
-> piece.
+> **Status, Dec 12 2026: the whole flow runs on preprod.** The validators are
+> deployed there, and the relayer, the API gateway and the MCP server start
+> together with one command, on preprod or on a local devnet. On preprod,
+> agents have bought API calls and a product from a demo store, with real
+> payments in test USDC on Base Sepolia, and an investor has deposited and
+> redeemed from the dashboard. Everything uses test funds. The table in
+> [What works today](#what-works-today) says what runs, where, and what is
+> still pending.
 
 ## Contents
 
@@ -49,7 +50,7 @@ Three Cardano validators carry the protocol:
     fee plus a 1% Cauce fee, in ADA, with a deadline. The relayer pays the API
     on Base, then signs a `Release` carrying the Base tx hash, and the whole
     order goes to the pool. If the purchase fails the relayer cancels; if no
-    one acts before the deadline, anyone can refund. Either way the agent gets
+    one acts before the deadline, anyone can refund. Either way the buyer gets
     everything back.
   - **Tab** (prepaid). The tab's owner prepays a balance for one payee. The
     agent signs an ed25519 voucher for the cumulative amount owed on every
@@ -74,9 +75,8 @@ contract). The validators read it as a reference input where fees or caps
 apply: `Release` and `Claim` in `settlement`, and a `Rebalance` that raises
 the pool's outside balance.
 
-The diagram shows the design in the specs. The validators and the Settings
-instance are on preprod; the relayer has only run on a local devnet against
-Base Sepolia so far (see [What works today](#what-works-today)).
+The diagram shows the design in the specs. It runs on preprod and Base
+Sepolia (see [What works today](#what-works-today)).
 
 ```mermaid
 flowchart TB
@@ -294,22 +294,23 @@ builders check them, and money sent with an unreadable label can be lost.
 | `settlement` validator: orders (Release, Refund, Cancel) | Done | #9 (PR #54) |
 | `settlement` validator: tabs (Claim, Close) | Done | #10 (PR #55) |
 | `pool` and `share`: deposit, redeem, rebalance, treasury payout | Done | #11 (PR #56) |
-| Aiken tests for every validator path | Done. `aiken check` runs in `just test`: 231 tests (226 unit, 5 property), all pass | #13 (PRs #54, #55, #56) |
+| Aiken tests for every validator path | Done. `aiken check` runs in `just test`: 247 tests (242 unit, 5 property), all pass | #13 (PRs #54, #55, #56) |
 | Off-chain library bound to the blueprint by validator title, with transaction builders for every validator path | Done. Chain provider from `.env`: Yaci DevKit, or Demeter on preprod | #20 (PR #62), `off-chain/src/` |
 | Agent mandate wallet (ContractsLibrary smart wallet): lovelace caps and a script allow-list | Done | #14 (PR #57) |
 | Devnet end-to-end tests: lock, release, refund, tab claim and close, deposit, rebalance, redeem | Done on a devnet. They run in `just test` (devnet stage) when `yaci-devkit` is installed and skip otherwise, as in CI. The relayer suites and the MCP buy suite (`mcp.devnet`) also need `EVM_KEY_FILE` (a funded Base Sepolia key) and skip without it. | #15 (PR #76) |
 | Test bench: a local page that runs every transaction by hand, on a devnet or preprod (`just -f off-chain/Justfile bench`) | Done | #60 (PR #63) |
-| Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Runs on **sample data** behind an adapter; the preprod adapter is pending | #23, #44 |
-| Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Runs on **sample data** behind an adapter; the real adapter is pending | #24, #46 |
+| Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Done. Reads the preprod pool live. A [deposit](https://preprod.cardanoscan.io/transaction/b3f5d39d6669ca97abb2fb8bd0a8b3e5e395735492a2b6e6b01c154d7a949f72) and a [redemption](https://preprod.cardanoscan.io/transaction/00c4a2c5ff00bf698a22b45d4433817715992e85bfc5688dc02b2e33d7a9885b) were made from it on preprod with Lace | #23, #44 (PR #80) |
+| Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Shows **sample data** unless a gateway is running (`GATEWAY_URL` in `.env`). Reading claims and tabs from preprod in the browser is pending | #24, #46 (PR #87, open) |
+| Dashboard: **Stores** screen (`#/stores`): products, live stock and latest purchases | Done. Live while the stack runs; **sample data** otherwise | #93 (PR #98) |
 | `just frontend` starts the dashboard with one command | Done | #25 |
 | CI: `just build` and `just test` on every pull request | Done | `.github/workflows/` |
 | Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim`, and `pool` on `Rebalance` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
 | Validators deployed on preprod | Done: see [Deployed scripts](#deployed-scripts-preprod) | #16 (PR #73) |
 | Test x402 API on Base Sepolia (our own seller) and the payer helper | Done | #18 (PR #61) |
-| Relayer: pays orders on Base Sepolia, releases them on Cardano, cancels failed ones, and keeps the pool's books (fund, collect) | Merged, issue open. Runs on a devnet and, through the stack, on preprod, with real Base Sepolia payments | #17 (PRs #64, #72, #78) |
-| API gateway that charges through the tab and claims vouchers in batches | Merged, issue open. Runs on a devnet and, through the stack, on preprod | #21 (PRs #70, #78) |
-| MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Merged, issue open. Runs over HTTP on a devnet and, through the stack, on preprod. ADA only on Cardano, by design (#6, D-11) | #19 (PRs #69, #74, #78) |
-| One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | PRs #75, #78; #22 (issue open) |
+| Relayer: pays orders on Base Sepolia, releases them on Cardano, cancels failed ones, and keeps the pool's books (fund, collect) | Done. Runs on a devnet and, through the stack, on preprod, with real Base Sepolia payments. Cancelling a failed purchase at once is proven end to end on a devnet only | #17 (PRs #64, #72, #78) |
+| API gateway that charges through the tab and claims vouchers in batches | Done. Runs on a devnet and, through the stack, on preprod | #21 (PRs #70, #78) |
+| MCP server so Claude can search, quote and buy, or open a tab and call through the gateway | Done. Runs over HTTP on a devnet and, through the stack, on preprod. ADA only on Cardano, by design (#6, D-11) | #19 (PRs #69, #74, #78) |
+| One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | #22 (PRs #75, #78, #83) |
 | Stores: a CSV of products (id, name, description, price in USD, stock), a store id and the store's Base address becomes searchable through the MCP server, and each product is sold through a paid x402 route that charges the store's address and takes one unit of stock when the payment settles. `serve` loads a demo store (`off-chain/stores/demo-store.csv`) | Done. Bought end to end on preprod (see the table below). Product prices are capped at $1.00 by the payer's default limit: #91 | #31 (PR #88) |
 | WooCommerce stores: `GET /wp-json/wc/v3/products` (name, sku, price, stock) mapped into the same catalog. Opt-in in `serve` with `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` | Done against a WooCommerce store we ran ourselves (5 test products) and a recorded response. Not tried against anyone's live shop | #32 (PR #90) |
 | Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
@@ -411,7 +412,8 @@ network.
 How each component picks its chain provider follows from which keys are set,
 never from hand wiring (golden rule 3 in [`AGENTS.md`](AGENTS.md)). The
 off-chain deploy (`deploy-cauce`, #16) submits to preprod through Demeter;
-the dashboard's preprod adapters are still pending (#44, #46).
+the dashboard reads the pool and the loyalty points from preprod through
+Koios.
 
 | Component | Local devnet running (`INDEXER_URL` set in `.env`) | No local devnet |
 |---|---|---|
@@ -486,8 +488,8 @@ in [`off-chain/deployments/preprod-v1-before-points.json`](off-chain/deployments
 Each validator ran at least once: `share` minted at launch and at the
 deposit, `pool` was spent by the deposit, and `settlement` was paid into by
 the lock, spent by the refund, and minted and burned points in the two
-releases. The last two were run by hand after the launch, so
-`check-cauce` doesn't print them.
+releases. The two points releases were run by hand after the launch, and the
+store purchase went through the stack, so `check-cauce` doesn't print them.
 
 To check the record against the current blueprint and print this table
 again:
@@ -551,9 +553,9 @@ The dashboard's CIP-30 wallet connection is written by hand
 
 Chain data APIs: [Demeter](https://demeter.run)'s Blockfrost-compatible API
 for off-chain on preprod (the deploy in #16 went through it), and Yaci
-DevKit's on a devnet. [Koios](https://koios.rest) and
-[Blockfrost](https://blockfrost.io) are configured for the dashboard but not
-called yet (#44, #46).
+DevKit's on a devnet. The dashboard reads
+preprod through [Koios](https://koios.rest), or through
+[Blockfrost](https://blockfrost.io) if you set a key.
 
 Planned, per [`docs/tech-decisions.md`](docs/tech-decisions.md), and not in the
 tree yet:
@@ -652,8 +654,8 @@ the hackathon:
   (`off-chain/bench/`).
 - The off-chain devnet end-to-end tests (`off-chain/src/**/*.devnet.test.ts`,
   `off-chain/bench/bench.devnet.test.ts`).
-- The `frontend/` dashboard: design system, Overview, Pool and API providers
-  screens, their data adapters and sample data, and the CIP-30 wallet
+- The `frontend/` dashboard: design system, the Overview, Pool, API providers,
+  Stores and Loyalty points screens, their data adapters and sample data, and the CIP-30 wallet
   connection.
 - The `just frontend` recipe, the CI workflow, the switch to preprod,
   `docs/tech-decisions.md`, and the pitch in `docs/pitch/`.
