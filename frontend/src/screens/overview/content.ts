@@ -1,5 +1,6 @@
 // The words on the overview page. Every number comes from the specs, the README
 // or docs/pitch/pitch.html: change it there first. Nothing here is a forecast.
+import { StoresIcon } from "../stores/StoresIcon";
 import { EscrowIcon, LimitIcon, PoolIcon, PointsIcon, ProvidersIcon, ReachIcon, TabIcon, ToolsIcon } from "../../ui";
 
 export const REPO_URL = "https://github.com/cauce-systems/cauce-cardano";
@@ -93,6 +94,14 @@ export const AUDIENCES = [
     link: "See the providers",
   },
   {
+    icon: StoresIcon,
+    who: "For stores",
+    title: "Sell to agents",
+    body: "Import a catalog from a CSV file or a WooCommerce shop. Agents pay in ADA and the store is paid in USDC on Base. Payments are capped at $1 for now, so only products up to $1 can be bought.",
+    href: "#/stores",
+    link: "See the stores",
+  },
+  {
     icon: PointsIcon,
     who: "For buyers",
     title: "Earn loyalty points",
@@ -106,6 +115,10 @@ export const FAQ = [
   {
     q: "What can an agent buy with Cauce?",
     a: "Calls to APIs that speak x402 and take USDC on Base. That is our first market. The agent pays in ADA and the relayer pays the API in USDC. Today an agent buys from the services listed in our demo catalog, on test networks.",
+  },
+  {
+    q: "Can a store sell to agents?",
+    a: "Yes, in the demo. A store's catalog comes from a CSV file or a read-only WooCommerce import. An agent can search it, get a quote and pay in ADA, and the store is paid in USDC on Base. The Stores screen shows its products, stock and purchases. One limit today: the payer caps each payment at $1, so products above $1 can be found and quoted but not bought yet.",
   },
   {
     q: "What happens if a payment fails?",

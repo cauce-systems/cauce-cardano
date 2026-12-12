@@ -5,6 +5,8 @@ import { OverviewPage } from "./screens/overview/OverviewPage";
 import { PoolPage } from "./screens/pool/PoolPage";
 import { PointsPage } from "./screens/points/PointsPage";
 import { ProvidersPage } from "./screens/providers/ProvidersPage";
+import { StoresIcon } from "./screens/stores/StoresIcon";
+import { StoresPage } from "./screens/stores/StoresPage";
 import { poolSource } from "./pool";
 import { WalletProvider } from "./wallet/WalletProvider";
 import {
@@ -26,6 +28,7 @@ const NAV: readonly NavItem[] = [
   { href: "#/", label: "Overview", icon: DashboardIcon },
   { href: "#/pool", label: "Pool", icon: PoolIcon },
   { href: "#/providers", label: "API providers", icon: ProvidersIcon },
+  { href: "#/stores", label: "Stores", icon: StoresIcon },
   { href: "#/points", label: "Loyalty points", icon: PointsIcon },
 ];
 
@@ -35,6 +38,8 @@ function Screen({ route }: { route: string }) {
       return <PoolPage />;
     case "#/providers":
       return <ProvidersPage />;
+    case "#/stores":
+      return <StoresPage />;
     case "#/points":
       return <PointsPage />;
     case "#/design":

@@ -4,6 +4,8 @@ declare const __ROOT_ENV__: {
   CARDANO_NETWORK?: string;
   INDEXER_URL?: string;
   GATEWAY_URL?: string;
+  STORES_URL?: string;
+  RELAYER_URL?: string;
 };
 
 // The validator titles in ../blueprint/plutus.json, or null without one.
