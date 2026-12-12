@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.env.local
+off-chain/.env
+off-chain/.stack
+**/*.generated.ts
+blueprint/plutus.json
+on-chain/build
+on-chain/plutus.json
+devnet/logs
+.git
