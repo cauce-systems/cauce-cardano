@@ -70,6 +70,8 @@ export type McpContext = {
   now(): number;
   /** Live units left of a store's product, for search. Omit and search shows the stock the catalog was imported with. */
   stockOf?(storeId: string, sku: string): number;
+  /** Bring a product's stock up to date before it is quoted (a WooCommerce shop's live count). Never throws. */
+  refreshStock?(storeId: string, sku: string): Promise<void>;
   /** Prepaid tabs, for APIs the provider also sells through the gateway. Omit to serve orders only. */
   tabs?: TabsContext;
   config: {

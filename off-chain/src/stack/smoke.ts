@@ -133,6 +133,33 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
   expect(stack.storeStock.left(stack.store.storeId, "mug") === stockBefore - 1, "the store's stock went down by one once the payment settled");
   prove(`Bought the mug: the store was paid ${Number(storePaid) / 1e6} USDC on Base (tx 0x${mugBought.data!.baseTxHash}) and its stock went ${stockBefore} -> ${stockBefore - 1}`);
 
+  // ---- a product that sells out between the quote and the buy is refunded (#95)
+  say("A product sells out after its quote: the buy is refunded and nothing is paid on Base");
+  const book = stack.storeStock;
+  const notebookId = `${stack.store.storeId}-notebook`;
+  const lateQuote = await call("quote", { apiId: notebookId });
+  expect(!lateQuote.isError, `quote for the notebook works while it is in stock (${lateQuote.text})`);
+  const lateLock = BigInt(lateQuote.data!.total.lovelace);
+  const notebookStock = book.left(stack.store.storeId, "notebook");
+  book.set(stack.store.storeId, "notebook", 0); // sold elsewhere after the quote
+  let lateRefunded = 0n;
+  try {
+  const lateOwnerBefore = await stack.lovelaceAt(stack.ownerAddress);
+  const lateUsdcBefore = await merchantUsdc();
+  const lateBuy = await call("buy", { quoteId: lateQuote.data!.quoteId });
+  expect(lateBuy.isError && /returned/.test(lateBuy.text), `the buy of a sold-out product says the money came back (${lateBuy.text})`);
+  for (const stop = Date.now() + stack.timing.settleWaitMs; Date.now() < stop; ) {
+    lateRefunded = (await stack.lovelaceAt(stack.ownerAddress)) - lateOwnerBefore;
+    if (lateRefunded >= lateLock) break;
+    await sleep(3_000);
+  }
+  expect(lateRefunded === lateLock, `the whole lock came back (${lateRefunded} vs ${lateLock})`);
+  expect((await merchantUsdc()) === lateUsdcBefore, "no USDC was paid on Base for the sold-out product");
+  } finally {
+    book.set(stack.store.storeId, "notebook", notebookStock); // a failed step must not leave the shelf empty for the next run
+  }
+  prove(`Sold out after the quote: the seller answered 409 before any payment, the relayer cancelled and ${ada(lateRefunded)} came back, with no payment on Base`);
+
   // ---- a failed purchase is refunded
   say("A purchase that fails is refunded");
   const doomed = await call("quote", { apiId: "weather", params: { city: "Cordoba" } });

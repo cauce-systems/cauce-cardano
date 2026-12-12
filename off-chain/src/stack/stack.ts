@@ -16,6 +16,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 import { createSeller } from "../base/seller.js";
 import { StockBook } from "../base/stock.js";
+import { wooStockSync } from "../mcp/woocommerce-stock.js";
 import { type Chain, fetchPool, launchCauce } from "../cauce-deploy.js";
 import { SqliteTabStore } from "../gateway/store.js";
 import { createGatewayApp, runClaimLoop, wireGateway } from "../gateway/wire.js";
@@ -55,7 +56,7 @@ export type StackOptions = {
   /** The store that sells through the x402 seller: its id and CSV catalog (default: stores/demo-store.csv as "demo"). */
   store?: { storeId: string; csvFile: string };
   /** More stores sold by the same seller, from products already imported (e.g. a WooCommerce shop). payTo defaults to the demo store's. */
-  extraStores?: { storeId: string; products: StoreProduct[]; payTo?: string }[];
+  extraStores?: { storeId: string; products: StoreProduct[]; payTo?: string; /** Read the shop's products again: its stock is re-read before each quote of one of its products. */ readProducts?: () => Promise<StoreProduct[]> }[];
   /** Keep the store's stock in this file (under .stack/), so a restart doesn't resell. In memory when omitted. */
   stockFile?: string;
   /** Progress lines while the stack is being built, and from the relayer and gateway afterwards. */
@@ -245,7 +246,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     if (!/^[a-z0-9][a-z0-9-]*$/.test(e.storeId) || e.storeId.length > 32) throw new Error(`The store id "${e.storeId}" may only use lowercase letters, digits and dashes (at most 32)`);
     const payTo = e.payTo ?? merchant;
     if (!/^0x[0-9a-fA-F]{40}$/.test(payTo)) throw new Error("payTo must be a 0x EVM address");
-    return { storeId: e.storeId, payTo: payTo as `0x${string}`, products: e.products };
+    return { storeId: e.storeId, payTo: payTo as `0x${string}`, products: e.products, readProducts: e.readProducts };
   });
   const ids = [storeSpec.storeId, ...extras.map((e) => e.storeId)];
   if (new Set(ids).size !== ids.length) throw new Error(`Store ids must be different from each other: ${ids.join(", ")}`);
@@ -253,12 +254,18 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   const seller = createSeller({
     payTo: merchant,
     price: `$${priceUsd}`,
-    stores: [{ storeId: storeSpec.storeId, name: storeSpec.storeId === "demo" ? "Demo store" : storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map((x) => ({ ...x, stock: storeStock }))],
+    stores: [{ storeId: storeSpec.storeId, name: storeSpec.storeId === "demo" ? "Demo store" : storeSpec.storeId, payTo: merchant, products: parsed.products, stock: storeStock }, ...extras.map(({ readProducts: _r, ...x }) => ({ ...x, stock: storeStock }))],
   }).listen(0, "127.0.0.1");
   await new Promise((r) => seller.once("listening", r));
   const sellerOrigin = `http://127.0.0.1:${(seller.address() as { port: number }).port}`;
   const sellerUrl = `${sellerOrigin}/quote`;
   const csvStore = storeFromProducts({ storeId: storeSpec.storeId, payTo: merchant, baseUrl: sellerOrigin }, parsed.products);
+  // A shop's stock is read again before each quote (mcp/woocommerce-stock.ts); a CSV store's lives in the book alone.
+  const stockSync = wooStockSync({
+    book: storeStock,
+    shops: extras.flatMap((x) => (x.readProducts ? [{ storeId: x.storeId, imported: x.products, read: x.readProducts }] : [])),
+    log: say,
+  });
   const extraStores = extras.map((x) => storeFromProducts({ storeId: x.storeId, payTo: x.payTo, baseUrl: sellerOrigin }, x.products));
   const upstream = createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
@@ -324,6 +331,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
       ]),
       quotes: new QuoteStore(),
       stockOf: (storeId, sku) => storeStock.left(storeId, sku),
+      refreshStock: (storeId) => stockSync.refresh(storeId),
       relayer: relayerClient(relayerUrl),
       ...chainParts(wire),
       tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: timing.tabHours.min, defaultHours: timing.tabHours.default, maxHours: timing.tabHours.max } }),

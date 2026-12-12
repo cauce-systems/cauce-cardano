@@ -45,7 +45,7 @@ const say = (line: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(
 
 // Opt in: a WooCommerce shop is sold next to the demo store when its address and read-only keys are set.
 // Nothing is read, and nothing changes, without all three.
-const wooStores: { storeId: string; products: StoreProduct[]; payTo?: string }[] = [];
+const wooStores: { storeId: string; products: StoreProduct[]; payTo?: string; readProducts: () => Promise<StoreProduct[]> }[] = [];
 let wooWarnings: string[] = [];
 const { WC_URL, WC_CONSUMER_KEY, WC_CONSUMER_SECRET } = process.env;
 if (mode === "serve" && WC_URL && WC_CONSUMER_KEY && WC_CONSUMER_SECRET) {
@@ -53,7 +53,8 @@ if (mode === "serve" && WC_URL && WC_CONSUMER_KEY && WC_CONSUMER_SECRET) {
   const wooStoreId = process.env.WC_STORE_ID || "woo";
   const woo = await fetchWooProducts({ url: WC_URL, consumerKey: WC_CONSUMER_KEY, consumerSecret: WC_CONSUMER_SECRET, storeId: wooStoreId });
   wooWarnings = woo.warnings;
-  wooStores.push({ storeId: wooStoreId, products: woo.products, ...(process.env.WC_PAY_TO ? { payTo: process.env.WC_PAY_TO } : {}) });
+  const shop = { url: WC_URL, consumerKey: WC_CONSUMER_KEY, consumerSecret: WC_CONSUMER_SECRET, storeId: wooStoreId };
+  wooStores.push({ storeId: wooStoreId, products: woo.products, readProducts: async () => (await fetchWooProducts(shop)).products, ...(process.env.WC_PAY_TO ? { payTo: process.env.WC_PAY_TO } : {}) });
 }
 
 const options = {
