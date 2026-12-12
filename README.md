@@ -681,5 +681,5 @@ The scaffold's devnet component and `just` wiring were kept and adjusted.
 
 - Walkthrough: [`docs/walkthrough.md`](docs/walkthrough.md), a 10-minute walk through the hosted dashboard and a purchase checked on Cardano and Base. How it is hosted: [`deploy/README.md`](deploy/README.md)
 - Demo video: _TBD (#27)_
-- Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect GitHub on Dec 11 2026 (#29)
+- Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect GitHub on Dec 12 2026 (#29)
 - Final commit SHA: _TBD (#28)_
