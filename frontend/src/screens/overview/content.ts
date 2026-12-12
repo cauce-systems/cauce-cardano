@@ -97,7 +97,7 @@ export const AUDIENCES = [
     icon: StoresIcon,
     who: "For stores",
     title: "Sell to agents",
-    body: "Import a catalog from a CSV file or a WooCommerce shop. Agents pay in ADA and the store is paid in USDC on Base. Payments are capped at $1 for now, so only products up to $1 can be bought.",
+    body: "Import a catalog from a CSV file or a WooCommerce shop. Agents pay in ADA and the store is paid in USDC on Base. Each purchase is capped by the relayer's per-order limit ($2 in the stack).",
     href: "#/stores",
     link: "See the stores",
   },

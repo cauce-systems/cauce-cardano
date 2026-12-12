@@ -2,7 +2,8 @@ import type { PaymentRequirements } from "@x402/core/types";
 import { describe, expect, it } from "vitest";
 
 import { BASE_SEPOLIA, BASE_SEPOLIA_USDC } from "./config.js";
-import { limitsPolicy } from "./pay.js";
+import { buildPayClient, limitsPolicy, usdcAtomicToMoney } from "./pay.js";
+import { privateKeyToAccount } from "viem/accounts";
 
 const PAY_TO = "0x000000000000000000000000000000000000dEaD";
 const req = (o: Partial<PaymentRequirements> = {}) =>
@@ -82,9 +83,6 @@ describe("limits policy robustness", () => {
     expect(policy(1, [req({ amount: undefined as never }), req({ amount: "abc" })])).toHaveLength(0);
   });
 });
-
-import { privateKeyToAccount } from "viem/accounts";
-import { buildPayClient, usdcAtomicToMoney } from "./pay.js";
 
 // A throwaway key made up for the test; it never touches a network.
 const TEST_SIGNER = privateKeyToAccount(`0x${"11".repeat(32)}`);

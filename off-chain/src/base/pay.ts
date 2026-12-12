@@ -113,6 +113,7 @@ export function usdcAtomicToMoney(atomic: bigint): `$${string}` {
  * The x402 client for one payment. The library caps every payment at $1 unless told
  * otherwise (#91), which silently sat under our own cap. With limits, its cap is
  * the same one `limitsPolicy` enforces, so there is one number and it is ours.
+ * Without limits (the `cli.ts pay` script) the library's $1 default stays.
  */
 export function buildPayClient(signer: ReturnType<typeof privateKeyToAccount>, limits?: PayLimits): x402Client {
   const client = registerExactEvmScheme(new x402Client(), {

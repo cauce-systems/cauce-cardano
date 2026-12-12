@@ -230,8 +230,9 @@ refund it
 ([#59](https://github.com/cauce-systems/cauce-cardano/issues/59), open).
 
 **In the relayer service, off-chain.** The stack is set to pay at most $2 per
-order and $10 per 24 hours. The payer signs at most the order's own amount,
-bounded by that per-order cap. These caps don't bind someone who steals the relayer's key.
+order and $10 per 24 hours. The payer signs the order's own amount, or the
+per-order cap if that is lower. These caps don't bind someone who steals the
+relayer's key.
 
 ### Exchange rate risk
 
