@@ -61,8 +61,9 @@ The first question is trust: the relayer reports the payments, and the pool trus
   carry the ADA/USD price between quote and settlement. What bounds it today and what does not.
 - [What each validator checks](README.md#what-each-validator-checks): the three validators, one line per action.
 
-Known limits are in the README's [What works today](README.md#what-works-today): the relayer is a single trusted
-operator, the demo runs with test keys, and the x402 payer refuses a payment above $1.
+The README's [Security](README.md#security) opening lists the known limits (unaudited contracts, no real bridge,
+a single trusted relayer), and [What works today](README.md#what-works-today) says what runs and what is pending.
+The x402 payer refuses a payment above $1.
 
 ## Minute 9–10: run it yourself
 

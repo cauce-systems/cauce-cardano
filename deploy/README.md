@@ -57,4 +57,5 @@ Then check the whole path with `MCP_TOKEN=… npx tsx src/stack/hosted-e2e.ts <b
 
 Notes: the agent's wallet is launched once and remembered on the volume; when Cauce is deployed again, the stack
 notices the saved wallet pays an older settlement script and launches a new one. The stack prints the MCP token in its
-start-up banner, so it is in the service's logs.
+start-up banner unless `PUBLIC_PORT` is set, which hides it: the token is the `MCP_TOKEN` variable. A wallet that is
+launched again leaves the old one on chain with what it still holds (test money): its owner can reclaim it.

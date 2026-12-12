@@ -1,6 +1,7 @@
 **/node_modules
 **/dist
-**/.env.local
+**/.env.*
+!**/.env.example
 off-chain/.env
 off-chain/.stack
 **/*.generated.ts

@@ -106,7 +106,7 @@ if (mode === "smoke") {
 The Cauce stack is up (${stack.label}).
 
   Connect Claude to the MCP server:
-    claude mcp add --transport http cauce ${stack.mcpUrl} --header "Authorization: Bearer ${stack.mcpToken}"
+    claude mcp add --transport http cauce ${stack.mcpUrl} --header "Authorization: Bearer ${process.env.PUBLIC_PORT ? "<the MCP_TOKEN variable>" : stack.mcpToken}"
 
   MCP server   ${stack.mcpUrl}
   Gateway      ${stack.gatewayUrl}   (GET /routes)

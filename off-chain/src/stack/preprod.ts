@@ -39,7 +39,7 @@ export function reviveMandate(text: string): MandateWallet {
 
 /** Whether the agent's wallet may pay this settlement script: a wallet launched before a redeploy may not. */
 export function allowsSettlement(mandate: MandateWallet, settlementHash: string): boolean {
-  return mandate.allowed.some((c) => c.kind === "script" && c.hash === settlementHash);
+  return (mandate.allowed ?? []).some((c) => c.kind === "script" && c.hash === settlementHash);
 }
 
 function load(path: string): Saved {

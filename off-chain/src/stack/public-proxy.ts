@@ -10,7 +10,7 @@
 //
 // The relayer's order intake and /status, and the seller's paid routes, stay on the inside.
 
-import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 export type ProxyTargets = {
   /** The seller's origin: its `/stores` is public. */
@@ -67,7 +67,9 @@ export function createPublicProxy(t: ProxyTargets): Server {
 }
 
 function forward(req: IncomingMessage, res: ServerResponse, target: URL, path: string, cors: () => void): void {
-  const headers = { ...req.headers, host: target.host };
+  const headers: IncomingHttpHeaders = { ...req.headers, host: target.host };
+  // Hop-by-hop headers are about this connection, not the one to the upstream.
+  for (const h of ["connection", "keep-alive", "proxy-connection", "te", "upgrade"]) delete headers[h];
   const up = request({ hostname: target.hostname, port: target.port, path, method: req.method, headers }, (upRes) => {
     cors();
     for (const [k, v] of Object.entries(upRes.headers)) {
