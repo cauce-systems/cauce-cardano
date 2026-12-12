@@ -120,16 +120,16 @@ export async function smoke(stack: Stack, say: (line: string) => void = () => {}
   say("The agent shops at the CSV store: search, quote, buy, paid in USDC to the store");
   const shelf = await call("search", { query: "mug" });
   const mug = shelf.data!.apis.find((a: { id: string }) => a.id === `${stack.store.storeId}-mug`);
-  expect(mug && mug.product.priceUsd === "1.2", "search finds the mug in the store's catalog");
+  expect(mug && mug.product.priceUsd === "0.9", "search finds the mug in the store's catalog");
   prove(`Search "mug" finds "${mug.name}" from the store's CSV at $${mug.product.priceUsd}`);
   const stockBefore = stack.storeStock.left(stack.store.storeId, "mug");
   const storeUsdcBefore = await merchantUsdc();
   const mugQuote = await call("quote", { apiId: mug.id });
-  expect(!mugQuote.isError && mugQuote.data!.amountUsd === "1.2", `quote for the mug works (${mugQuote.text})`);
+  expect(!mugQuote.isError && mugQuote.data!.amountUsd === "0.9", `quote for the mug works (${mugQuote.text})`);
   const mugBought = await call("buy", { quoteId: mugQuote.data!.quoteId });
   expect(!mugBought.isError && mugBought.data!.status === "completed", `buying the mug completes (${mugBought.text})`);
   const storePaid = (await merchantUsdc()) - storeUsdcBefore;
-  expect(storePaid === 1_200_000n, `the store received 1.2 USDC on Base (${storePaid})`);
+  expect(storePaid === 900_000n, `the store received 0.9 USDC on Base (${storePaid})`);
   expect(stack.storeStock.left(stack.store.storeId, "mug") === stockBefore - 1, "the store's stock went down by one once the payment settled");
   prove(`Bought the mug: the store was paid ${Number(storePaid) / 1e6} USDC on Base (tx 0x${mugBought.data!.baseTxHash}) and its stock went ${stockBefore} -> ${stockBefore - 1}`);
 
