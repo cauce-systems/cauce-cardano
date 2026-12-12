@@ -109,7 +109,7 @@ export function RankedBars({ title, data, format }: { title: string; data: reado
             <span className="truncate text-ink">{d.label}</span>
             <span className="font-medium whitespace-nowrap text-ink tabular-nums">{format(d.value)}</span>
           </div>
-          <div aria-hidden="true" className="h-2 w-full rounded-full bg-surface-alt">
+          <div aria-hidden="true" className="h-2 w-full rounded-full bg-ink/10">
             <div className="h-2 rounded-full bg-accent" style={{ width: `${(d.value / max) * 100}%` }} />
           </div>
           {d.detail && <span className="text-small text-ink-mid">{d.detail}</span>}

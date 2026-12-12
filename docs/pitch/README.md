@@ -4,7 +4,7 @@
 - [`pitch.html`](pitch.html): its source. One `<section class="slide">` per page.
 - `img/`: dashboard screenshots, light theme: `#/pool` read live from preprod on
   Dec 11; `#/points` and `#/providers` on sample data (they say so).
-- `fonts/`: Instrument Sans and Newsreader, the dashboard's fonts (SIL Open Font License, see the `LICENSE-*` files).
+- `fonts/`: Instrument Sans and Newsreader, the deck's fonts (SIL Open Font License, see the `LICENSE-*` files).
 
 Re-export from the repository root:
 
