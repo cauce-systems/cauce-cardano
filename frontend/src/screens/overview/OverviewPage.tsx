@@ -83,7 +83,7 @@ export function OverviewPage() {
             <EscrowIcon size={24} />
           </span>
           <p className="body-3 m-0">
-            <span className="font-semibold">If the payment fails, the agent gets everything back.</span> The relayer
+            <span className="font-semibold">If the payment fails, the buyer gets everything back.</span> The relayer
             cancels the order, or anyone can refund it after the deadline. The contract only lets the money go to the
             buyer.
           </p>
