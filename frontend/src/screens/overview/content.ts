@@ -17,7 +17,7 @@ export const AGENT_PROMPT = `Set up Cauce on this computer so you can buy API ca
 export const AGENT_STEPS = [
   "It finds an API and quotes the price in ADA",
   "The prompt tells it to ask before it buys",
-  "Its wallet has limits: 51\u00a0ADA a purchase, 250\u00a0ADA every 30 days",
+  "Its wallet has limits: 51\u00a0ADA a purchase, 250\u00a0ADA per 30 day period",
 ] as const;
 
 // Six problems from the pitch, each with Cauce's answer.
@@ -26,13 +26,13 @@ export const ANSWERS = [
     icon: LimitIcon,
     title: "Spending limits a script enforces",
     problem: "An agent that holds a key can spend everything behind it.",
-    answer: "A capped wallet limits each purchase and each 30 days, which bounds what a stolen key can take.",
+    answer: "A capped wallet limits each purchase and each 30 day period, which bounds what a stolen key can take.",
   },
   {
     icon: EscrowIcon,
     title: "Failed payments come back",
     problem: "Agents pay first, with no way back if the payment fails.",
-    answer: "Orders wait in escrow. If the payment fails or is not reported by the deadline, the money returns to the buyer.",
+    answer: "Orders wait in escrow. If the payment fails, the relayer can cancel. After the deadline anyone can send the money back to the buyer.",
   },
   {
     icon: TabIcon,
@@ -96,7 +96,7 @@ export const AUDIENCES = [
     icon: PointsIcon,
     who: "For buyers",
     title: "Earn loyalty points",
-    body: "Orders of 10\u00a0ADA or more earn 1 point per ADA. Each point takes 0.005\u00a0ADA off a later fee. The demo stops at 5\u00a0ADA an order, so it earns none yet.",
+    body: "Orders of 10\u00a0ADA or more earn 1 point per ADA. Each point takes 0.005\u00a0ADA off a later fee. The demo stops at 2.5\u00a0ADA an order, so it earns none yet.",
     href: "#/points",
     link: "See the leaderboard",
   },
@@ -109,11 +109,11 @@ export const FAQ = [
   },
   {
     q: "What happens if a payment fails?",
-    a: "The relayer cancels the order, or anyone can refund it after the deadline. Either way the money can only go back to the buyer. This covers payments that fail or are never reported. It does not cover an API that was paid and gave a bad answer.",
+    a: "The relayer cancels the order, or anyone can refund it after the deadline. Either way the money can only go back to the buyer. The refund is not automatic yet: someone has to send it. This covers payments that fail or are never reported. It does not cover an API that was paid and gave a bad answer.",
   },
   {
     q: "How much can a stolen agent key spend?",
-    a: "No more than the limits of the wallet it belongs to, which a script enforces. In our demo they are 51\u00a0ADA per purchase and 250\u00a0ADA every 30 days.",
+    a: "No more than the limits of the wallet it belongs to, which a script enforces. In our demo they are 51\u00a0ADA per purchase and 250\u00a0ADA per 30 day period. Periods are fixed, so up to 500\u00a0ADA can leave around the change from one to the next.",
   },
   {
     q: "What does it cost?",
@@ -125,7 +125,7 @@ export const FAQ = [
   },
   {
     q: "What do I have to trust?",
-    a: "The relayer, to report its payments on Base honestly. Each release carries the Base transaction hash, so anyone can check it. In this demo there is no bridge: the USDC on Base comes from a test faucet, and the pool keeps the books. Replacing that trust with an oracle or a light client is future work.",
+    a: "The relayer. It reports its own payments on Base, and each release carries the Base transaction hash, so anyone can check it. It also moves the pool's money, so a dishonest relayer or a stolen key could nearly empty the pool. The contracts are unaudited. In this demo there is no bridge: the USDC on Base comes from a test faucet, and the pool keeps the books. Proving payments with an oracle or a light client is future work. The Security section of our README lists every limit.",
   },
   {
     q: "Does this use real money?",
