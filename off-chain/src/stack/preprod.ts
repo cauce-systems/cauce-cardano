@@ -37,6 +37,11 @@ export function reviveMandate(text: string): MandateWallet {
   return JSON.parse(text, (_k, v) => (typeof v === "string" && /^\d+n$/.test(v) ? BigInt(v.slice(0, -1)) : v)) as MandateWallet;
 }
 
+/** Whether the agent's wallet may pay this settlement script: a wallet launched before a redeploy may not. */
+export function allowsSettlement(mandate: MandateWallet, settlementHash: string): boolean {
+  return mandate.allowed.some((c) => c.kind === "script" && c.hash === settlementHash);
+}
+
 function load(path: string): Saved {
   if (existsSync(path)) return JSON.parse(readFileSync(path, "utf8")) as Saved;
   return { owner: MeshWallet.brew() as string[], agent: MeshWallet.brew() as string[], provider: MeshWallet.brew() as string[] };
@@ -116,8 +121,12 @@ export async function provisionPreprod(o: PreprodOptions = {}): Promise<Provisio
   }
 
   let mandate: MandateWallet;
-  if (saved.mandate) {
-    mandate = reviveMandate(JSON.stringify(saved.mandate));
+  const remembered = saved.mandate ? reviveMandate(JSON.stringify(saved.mandate)) : undefined;
+  if (remembered && !allowsSettlement(remembered, deployment.settlementHash)) {
+    say("The agent's wallet from the last run only pays an older settlement script (Cauce was deployed again since): launching a new one");
+  }
+  if (remembered && allowsSettlement(remembered, deployment.settlementHash)) {
+    mandate = remembered;
     await fetchMandate(provider, mandate); // throws if the wallet isn't there any more
     say("The agent's wallet from the last run is still there: reusing it");
   } else {
