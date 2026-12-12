@@ -301,7 +301,6 @@ builders check them, and money sent with an unreadable label can be lost.
 | Test bench: a local page that runs every transaction by hand, on a devnet or preprod (`just -f off-chain/Justfile bench`) | Done | #60 (PR #63) |
 | Dashboard: **Pool** screen (`#/pool`): share value, deposit and redeem flows, CIP-30 wallet | Done. Reads the preprod pool live. A [deposit](https://preprod.cardanoscan.io/transaction/b3f5d39d6669ca97abb2fb8bd0a8b3e5e395735492a2b6e6b01c154d7a949f72) and a [redemption](https://preprod.cardanoscan.io/transaction/00c4a2c5ff00bf698a22b45d4433817715992e85bfc5688dc02b2e33d7a9885b) were made from it on preprod with Lace | #23, #44 (PR #80) |
 | Dashboard: **API providers** screen (`#/providers`): paid calls and earnings per provider | Shows **sample data** unless a gateway is running (`GATEWAY_URL` in `.env`). Reading claims and tabs from preprod in the browser is pending | #24, #46 (PR #87, open) |
-| Dashboard: **Stores** screen (`#/stores`): products, live stock and latest purchases | Done. Live while the stack runs; **sample data** otherwise | #93 (PR #98) |
 | `just frontend` starts the dashboard with one command | Done | #25 |
 | CI: `just build` and `just test` on every pull request | Done | `.github/workflows/` |
 | Settings instance (ContractsLibrary): deploy and read back with `just -f off-chain/Justfile deploy-settings` / `check-settings`; `settlement` reads and checks it on `Release` and `Claim`, and `pool` on `Rebalance` | Done. On preprod: see [Deployed scripts](#deployed-scripts-preprod) | #12 |
