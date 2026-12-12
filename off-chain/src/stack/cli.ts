@@ -48,9 +48,10 @@ let wooWarnings: string[] = [];
 const { WC_URL, WC_CONSUMER_KEY, WC_CONSUMER_SECRET } = process.env;
 if (mode === "serve" && WC_URL && WC_CONSUMER_KEY && WC_CONSUMER_SECRET) {
   say("Reading the WooCommerce catalog");
-  const woo = await fetchWooProducts({ url: WC_URL, consumerKey: WC_CONSUMER_KEY, consumerSecret: WC_CONSUMER_SECRET });
+  const wooStoreId = process.env.WC_STORE_ID || "woo";
+  const woo = await fetchWooProducts({ url: WC_URL, consumerKey: WC_CONSUMER_KEY, consumerSecret: WC_CONSUMER_SECRET, storeId: wooStoreId });
   wooWarnings = woo.warnings;
-  wooStores.push({ storeId: process.env.WC_STORE_ID || "woo", products: woo.products, ...(process.env.WC_PAY_TO ? { payTo: process.env.WC_PAY_TO } : {}) });
+  wooStores.push({ storeId: wooStoreId, products: woo.products, ...(process.env.WC_PAY_TO ? { payTo: process.env.WC_PAY_TO } : {}) });
 }
 
 const options = {

@@ -71,22 +71,26 @@ function plainText(html: string): string {
     .trim();
 }
 
+/** Shop text for a warning: control characters removed, cut short, so a shop can not shape our output. */
+const shown = (v: unknown, max = 40): string => String(v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, "?").slice(0, max);
+
 function stockOf(p: Record<string, unknown>): number {
-  if (p.manage_stock === true && typeof p.stock_quantity === "number" && Number.isFinite(p.stock_quantity)) {
-    return Math.max(0, Math.floor(p.stock_quantity));
+  if (p.manage_stock === true) {
+    // The shop counts this product: its number, or 0 when it gives none (never guess units we may not have).
+    return typeof p.stock_quantity === "number" && Number.isFinite(p.stock_quantity) ? Math.max(0, Math.floor(p.stock_quantity)) : 0;
   }
   return p.stock_status === "instock" ? UNMANAGED_STOCK : 0;
 }
 
 /** Map one product of the API's answer, or throw why it can not be sold. */
 function mapOne(p: Record<string, unknown>, seen: Set<string>): StoreProduct {
-  if (p.status !== "publish") throw new Error(`status is "${String(p.status)}", only published products are sold`);
-  if (p.type !== "simple") throw new Error(`type is "${String(p.type)}", only simple products are sold`);
+  if (p.status !== "publish") throw new Error(`status is "${shown(p.status)}", only published products are sold`);
+  if (p.type !== "simple") throw new Error(`type is "${shown(p.type)}", only simple products are sold`);
   const name = cleanText(typeof p.name === "string" ? plainText(p.name) : p.name, "name", 80);
 
   const rawSku = typeof p.sku === "string" ? p.sku.trim() : "";
   const sku = rawSku === "" ? `wc-${String(p.id)}` : rawSku.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  if (sku.length === 0 || sku.length > 40 || !ID.test(sku)) throw new Error(`sku "${rawSku}" can not be turned into an id (letters, digits and dashes, at most 40)`);
+  if (sku.length === 0 || sku.length > 40 || !ID.test(sku)) throw new Error(`sku "${shown(rawSku)}" can not be turned into an id (letters, digits and dashes, at most 40)`);
   if (seen.has(sku)) throw new Error(`sku "${sku}" is not unique in this shop`);
 
   const rawPrice = [p.price, p.regular_price].map((v) => (typeof v === "string" ? v.trim() : "")).find((v) => v !== "") ?? "";
@@ -95,12 +99,14 @@ function mapOne(p: Record<string, unknown>, seen: Set<string>): StoreProduct {
   try {
     atomic = usdToAtomic(rawPrice);
   } catch {
-    throw new Error(`price "${rawPrice}" must be a plain number of dollars with at most 6 decimals`);
+    throw new Error(`price "${shown(rawPrice)}" must be a plain number of dollars with at most 6 decimals`);
   }
   if (atomic <= 0n) throw new Error("the price must be more than zero");
 
   const text = [p.short_description, p.description].map((v) => (typeof v === "string" ? plainText(v) : "")).find((v) => v !== "") ?? name;
-  const description = cleanText(text.length > 500 ? `${text.slice(0, 499)}…` : text, "description", 500);
+  let cut = text.slice(0, 499);
+  if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1); // do not split a surrogate pair (an emoji)
+  const description = cleanText(text.length > 500 ? `${cut}…` : text, "description", 500);
 
   seen.add(sku);
   return { sku, name, description, priceUsd: atomicToUsd(atomic), stock: stockOf(p) };
@@ -114,12 +120,12 @@ export function mapWooProducts(raw: unknown[]): { products: StoreProduct[]; warn
   const seen = new Set<string>();
   for (const item of raw) {
     const o = item as Record<string, unknown> | null;
-    const label = o && typeof o === "object" && !Array.isArray(o) ? `product ${String(o.id)}${typeof o.sku === "string" && o.sku ? ` (${o.sku.slice(0, 40)})` : ""}` : "an entry";
+    const label = o && typeof o === "object" && !Array.isArray(o) ? `product ${shown(o.id, 20)}${typeof o.sku === "string" && o.sku ? ` (${shown(o.sku)})` : ""}` : "an entry";
     try {
       if (!o || typeof o !== "object" || Array.isArray(o)) throw new Error("it is not a product object");
       products.push(mapOne(o, seen));
     } catch (e) {
-      warnings.push(`Skipped ${label}: ${e instanceof Error ? e.message : String(e)}`);
+      warnings.push(`Skipped ${label}: ${shown(e instanceof Error ? e.message : e, 200)}`);
     }
   }
   return { products, warnings };
@@ -182,7 +188,7 @@ async function getJson(o: WooConnection, url: URL): Promise<{ body: unknown; hea
 }
 
 /** Read every product page of the shop. Refuses a shop that is not priced in dollars. */
-export async function fetchWooProducts(o: WooConnection): Promise<{ products: StoreProduct[]; warnings: string[] }> {
+export async function fetchWooProducts(o: WooConnection & { storeId?: string }): Promise<{ products: StoreProduct[]; warnings: string[] }> {
   const warnings: string[] = [];
   try {
     const { body } = await getJson(o, endpoint(o, "data/currencies/current"));
@@ -197,8 +203,11 @@ export async function fetchWooProducts(o: WooConnection): Promise<{ products: St
   }
 
   const raw: unknown[] = [];
-  let totalPages = 1;
-  for (let page = 1; page <= totalPages; page++) {
+  // The shop says how many pages there are (X-WP-TotalPages). If it does not, or says nonsense, keep
+  // reading until a page comes back short, and say so.
+  let totalPages: number | undefined;
+  for (let page = 1; totalPages === undefined || page <= totalPages; page++) {
+    if (page > MAX_PAGES) throw new Error(`The shop has more than ${MAX_PAGES} pages of ${PER_PAGE} products; this import reads at most ${MAX_PAGES * PER_PAGE}`);
     const url = endpoint(o, "products");
     url.searchParams.set("per_page", String(PER_PAGE));
     url.searchParams.set("page", String(page));
@@ -206,25 +215,33 @@ export async function fetchWooProducts(o: WooConnection): Promise<{ products: St
     if (!Array.isArray(body)) throw new Error("The shop's answer is not a list of products");
     raw.push(...body);
     if (page === 1) {
-      const announced = Number(headers.get("x-wp-totalpages") ?? "1");
-      totalPages = Number.isInteger(announced) && announced >= 1 ? announced : 1;
-      if (totalPages > MAX_PAGES) throw new Error(`The shop has more than ${MAX_PAGES} pages of ${PER_PAGE} products; this import reads at most ${MAX_PAGES * PER_PAGE}`);
+      const said = Number(headers.get("x-wp-totalpages"));
+      if (Number.isInteger(said) && said >= 1) {
+        totalPages = said;
+        if (totalPages > MAX_PAGES) throw new Error(`The shop has more than ${MAX_PAGES} pages of ${PER_PAGE} products; this import reads at most ${MAX_PAGES * PER_PAGE}`);
+      } else {
+        warnings.push("The shop did not say how many pages of products it has; reading until a page is not full");
+      }
     }
+    if (totalPages === undefined && body.length < PER_PAGE) totalPages = page;
   }
+  const storeId = o.storeId;
   const mapped = mapWooProducts(raw);
-  return { products: mapped.products, warnings: [...warnings, ...mapped.warnings] };
+  warnings.push(...mapped.warnings);
+  // The seller's route id is "<store id>-<sku>", at most 64 characters (checked by the catalog).
+  const products = storeId === undefined ? mapped.products : mapped.products.filter((p) => {
+    const ok = `${storeId}-${p.sku}`.length <= 64;
+    if (!ok) warnings.push(`Skipped ${shown(p.sku)}: too long for the store id "${shown(storeId, 32)}" (store id + sku at most 63 characters)`);
+    return ok;
+  });
+  return { products, warnings };
 }
 
 /** Import a shop: its sellable products, as the catalog entries the stack sells, plus the warnings. */
 export async function importWooStore(o: WooConnection & { storeId: string; payTo: string; baseUrl: string }): Promise<WooImport> {
   if (!ID.test(o.storeId) || o.storeId.length > 32) throw new Error("The store id may only use lowercase letters, digits and dashes (at most 32)");
   if (!/^0x[0-9a-fA-F]{40}$/.test(o.payTo)) throw new Error("payTo must be a 0x EVM address");
-  const { products, warnings } = await fetchWooProducts(o);
-  const fits = products.filter((p) => {
-    const ok = `${o.storeId}-${p.sku}`.length <= 64;
-    if (!ok) warnings.push(`Skipped ${p.sku}: too long for the store id "${o.storeId}" (store id + sku at most 63 characters)`);
-    return ok;
-  });
+  const { products: fits, warnings } = await fetchWooProducts(o);
   if (fits.length === 0) throw new Error(`The shop has no products we can sell${warnings.length ? ` (${warnings.length} skipped, first: ${warnings[0]})` : ""}`);
   return { ...storeFromProducts({ storeId: o.storeId, payTo: o.payTo as `0x${string}`, baseUrl: o.baseUrl }, fits), warnings };
 }

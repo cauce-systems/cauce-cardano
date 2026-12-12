@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { parseCatalog } from "./catalog.js";
-import { importWooStore, mapWooProducts, UNMANAGED_STOCK } from "./woocommerce.js";
+import { fetchWooProducts, importWooStore, mapWooProducts, UNMANAGED_STOCK } from "./woocommerce.js";
 
 const PAY_TO = "0x000000000000000000000000000000000000dEaD";
 const fixture = JSON.parse(readFileSync(new URL("./fixtures/woocommerce-products.json", import.meta.url), "utf8")) as Record<string, unknown>[];
@@ -65,6 +65,17 @@ describe("WooCommerce product mapping", () => {
     expect(one({ short_description: "", description: "" }).products[0]!.description).toBe("Thing");
   });
 
+  it("does not split an emoji when it cuts", () => {
+    const d = one({ description: `${"a".repeat(498)}😀😀😀` }).products[0]!.description;
+    expect(d).toBe(`${"a".repeat(498)}…`);
+    expect(d.length).toBeLessThanOrEqual(500);
+  });
+
+  it("keeps shop-controlled text in warnings free of control characters", () => {
+    const { warnings } = mapWooProducts([{ ...base, status: "x\u001b[31mred\nfake line", sku: "s\u0007" }]);
+    expect(warnings.join("")).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+  });
+
   it("cuts a long description to 500 characters", () => {
     const d = one({ description: `<p>${"a".repeat(900)}</p>` }).products[0]!.description;
     expect(d).toHaveLength(500);
@@ -87,7 +98,7 @@ describe("WooCommerce product mapping", () => {
   it("counts stock: the quantity when the store manages it, a default when it does not, 0 when out", () => {
     expect(one({ manage_stock: true, stock_quantity: 7 }).products[0]!.stock).toBe(7);
     expect(one({ manage_stock: true, stock_quantity: -2 }).products[0]!.stock).toBe(0); // oversold on backorder
-    expect(one({ manage_stock: true, stock_quantity: null, stock_status: "instock" }).products[0]!.stock).toBe(UNMANAGED_STOCK);
+    expect(one({ manage_stock: true, stock_quantity: null, stock_status: "instock" }).products[0]!.stock).toBe(0); // counted, but no number: never guess
     expect(one({ manage_stock: false, stock_quantity: null, stock_status: "instock" }).products[0]!.stock).toBe(UNMANAGED_STOCK);
     expect(one({ manage_stock: false, stock_quantity: null, stock_status: "outofstock" }).products[0]!.stock).toBe(0);
     expect(one({ manage_stock: false, stock_quantity: null, stock_status: "onbackorder" }).products[0]!.stock).toBe(0);
@@ -157,6 +168,22 @@ describe("WooCommerce import over HTTP", () => {
     const store = await importWooStore({ ...conn, fetch, storeId: "woo", payTo: PAY_TO, baseUrl: "http://s" });
     expect(store.products.map((p) => p.sku)).toEqual(["p1", "p2", "p3", "p4"]);
     expect(calls.filter((c) => c.url.pathname.endsWith("/products")).map((c) => c.url.searchParams.get("page"))).toEqual(["1", "2", "3"]);
+  });
+
+  it("keeps reading until a short page when the shop does not say how many pages it has", async () => {
+    const full = Array.from({ length: 100 }, (_, i) => ({ ...base, id: i + 1, sku: `p${i + 1}` }));
+    const { fetch, calls } = fakeStore([full, [{ ...base, id: 500, sku: "last" }]], { totalPages: "garbage" });
+    const store = await importWooStore({ ...conn, fetch, storeId: "woo", payTo: PAY_TO, baseUrl: "http://s" });
+    expect(store.products).toHaveLength(101);
+    expect(calls.filter((c) => c.url.pathname.endsWith("/products"))).toHaveLength(2);
+    expect(store.warnings.join("\n")).toMatch(/did not say how many pages/);
+  });
+
+  it("skips a sku too long for the store id, in the same place the stack reads it", async () => {
+    const { fetch } = fakeStore([[{ ...base, sku: "a".repeat(40) }, { ...base, id: 2, sku: "ok" }]]);
+    const store = await fetchWooProducts({ ...conn, fetch, storeId: "s".repeat(30) });
+    expect(store.products.map((p) => p.sku)).toEqual(["ok"]);
+    expect(store.warnings.join("")).toMatch(/too long/);
   });
 
   it("stops at a page limit instead of reading a huge store forever", async () => {
