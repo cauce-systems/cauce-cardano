@@ -47,6 +47,8 @@ export function registerQuote(server: McpServer, ctx: McpContext) {
         return fail(error instanceof Error ? error.message : String(error));
       }
 
+      // A shop's stock moves without us: read it again so a product sold out there is refused now.
+      if (api.product) await ctx.refreshStock?.(api.product.storeId, api.product.sku);
       let want;
       try {
         want = await ctx.requirementFor(resource);

@@ -142,6 +142,28 @@ describe("the MCP server", () => {
     expect((await call(cheap, "quote", { apiId: "weather" })).text).toMatch(/prepaid tab/);
   });
 
+  it("re-reads a shop's stock before it quotes one of its products, and not for a plain API", async () => {
+    const shop = parseCatalog([
+      { id: "woo-mug", name: "Mug", description: "A mug", resource: "http://seller.test/store/woo/products/mug", payTo: PAY_TO, product: { storeId: "woo", sku: "mug", priceUsd: "1", stock: 1 } },
+      ...catalog,
+    ]);
+    const refreshed: string[] = [];
+    const order: string[] = [];
+    const t2 = build({
+      catalog: shop,
+      refreshStock: async (storeId, sku) => void refreshed.push(`${storeId}/${sku}`),
+      requirementFor: async () => (order.push("price"), { scheme: "exact", network: BASE_SEPOLIA, asset: BASE_SEPOLIA_USDC, payTo: PAY_TO, amountAtomic: 1_000_000n }),
+    });
+    const origRefresh = t2.ctx.refreshStock!;
+    t2.ctx.refreshStock = async (a, b) => (order.push("refresh"), origRefresh(a, b));
+    const c = await connect(t2.app);
+    expect((await call(c, "quote", { apiId: "woo-mug" })).isError).toBe(false);
+    expect(refreshed).toEqual(["woo/mug"]);
+    expect(order).toEqual(["refresh", "price"]); // the stock is current before the seller is asked
+    await call(c, "quote", { apiId: "weather" });
+    expect(refreshed).toEqual(["woo/mug"]);
+  });
+
   it("quote refuses parameters with control characters or odd names", async () => {
     const c = await connect(t.app);
     expect((await call(c, "quote", { apiId: "weather", params: { item: "a\nb" } })).isError).toBe(true);
