@@ -33,10 +33,10 @@ export function Metric({
   className?: string
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1 rounded-lg bg-surface p-4 shadow-card', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-1 glass rounded-2xl p-4', className)}>
       <span className="text-small text-ink-mid">{label}</span>
       <span
-        className={cn('font-display leading-tight tabular-nums', compact ? 'text-h1' : 'text-display-md', attention ? 'text-danger' : 'text-ink')}
+        className={cn('font-semibold tracking-[-0.02em] leading-tight tabular-nums', compact ? 'text-xl wide:text-h1' : 'text-display-md', attention ? 'text-danger' : 'text-ink')}
       >
         {value}
       </span>

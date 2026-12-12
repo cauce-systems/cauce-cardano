@@ -2,7 +2,7 @@ import { cn } from './lib/cn'
 
 // Placeholder Cauce mark: three flows that converge into one channel ("cauce"
 // is Spanish for a riverbed). Drawn in currentColor, so it follows the text
-// color on light, dark and the graphite sidebar.
+// color on light and dark.
 export function CauceMark({ size = 28, className }: { size?: number; className?: string }) {
   return (
     <svg
@@ -24,7 +24,7 @@ export function CauceMark({ size = 28, className }: { size?: number; className?:
   )
 }
 
-// Mark + wordmark. `showName=false` keeps just the mark (collapsed sidebar).
+// Mark + wordmark. `showName=false` keeps just the mark (tight spaces).
 export function Logo({
   size = 'md',
   showName = true,
