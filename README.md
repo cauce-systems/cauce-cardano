@@ -257,12 +257,28 @@ purchase and 250 ADA per 30 days. The owner accepted this for the hackathon
 settlement must carry an `Order` whose buyer is the owner. That check is too
 large to travel inline, so the wallet's scripts must first be published as
 reference scripts (about 70 ADA parked while the wallet lives), and the wallet
-could no longer open Tabs. It is planned after the hackathon.
+could no longer open Tabs. It is planned after the hackathon: the fix changes
+a validator, so the spec changes first, and it means deploying on preprod again
+and repeating the clean-clone checks, which did not fit before the freeze. The
+wallet would also lose Tabs, one of the two ways an agent pays.
 
 **In the relayer service, off-chain.** The stack is set to pay at most $2 per
 order and $10 per 24 hours. The payer signs the order's own amount, or the
 per-order cap if that is lower. These caps don't bind someone who steals the
 relayer's key.
+
+### The hosted demo
+
+The dashboard and the stack run on Railway
+([`deploy/README.md`](deploy/README.md)), on preprod and Base Sepolia, with
+test keys only: the relayer's key, the Base Sepolia key and the agent's wallet.
+They are not to be reused or funded beyond test money. The secrets are service
+variables, not files in the repository. The public address forwards a short
+list of paths: reads of the stores, the gateway, the agent network's board and
+the MCP server. The relayer's order intake and its full ledger are not
+reachable from outside. The MCP server asks for a bearer token, and whoever
+holds it can spend the agent's wallet up to its caps, so it is kept as a
+variable and rotated when it may have leaked.
 
 ### Exchange rate risk
 
