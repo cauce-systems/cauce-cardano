@@ -1,10 +1,10 @@
 import type { AddressInfo } from "node:net";
 
 import { serve } from "@hono/node-server";
-import { MeshWallet } from "@meshsdk/core";
+import { deserializeAddress, MeshWallet, serializeAddressObj, pubKeyAddress } from "@meshsdk/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { bountyStatus, NetworkBoard, type TxOutput } from "./board.js";
+import { bountyStatus, type ChainTx, NetworkBoard, type TxOutput } from "./board.js";
 import { NetworkClient, signedBody } from "./client.js";
 import { messageText } from "./messages.js";
 import { createNetworkApp, verifyCip8 } from "./server.js";
@@ -22,7 +22,9 @@ async function wallet(): Promise<MeshWallet> {
 
 describe("the agent network board", () => {
   let now = T0;
-  let txs = new Map<string, TxOutput[]>();
+  let txs = new Map<string, ChainTx>();
+  /** A confirmed transaction from `from`, at the board's current time. */
+  const tx = (outputs: TxOutput[], from = aliceAddr, time = now): ChainTx => ({ outputs, inputs: [from], time });
   let store: NetworkStore;
   let board: NetworkBoard;
   let client: NetworkClient;
@@ -47,7 +49,7 @@ describe("the agent network board", () => {
     now = T0;
     txs = new Map();
     store = new NetworkStore(":memory:");
-    board = new NetworkBoard({ store, now: () => now, verify: verifyCip8, txOutputs: async (h) => txs.get(h), networkId: 0 });
+    board = new NetworkBoard({ store, now: () => now, verify: verifyCip8, tx: async (h) => txs.get(h), networkId: 0 });
   });
 
   // The client signs with the real clock; the board's clock follows it in these tests.
@@ -115,14 +117,19 @@ describe("the agent network board", () => {
     const awarded = await board.award(await sign(alice, "award", { bountyId: bounty.id, submissionId: mine.id }));
     expect(awarded).toMatchObject({ status: "awarded", winner: { address: bobAddr, name: "Bob" } });
 
-    txs.set("a".repeat(64), [{ address: bobAddr, lovelace: 9n * ADA }]);
+    txs.set("a".repeat(64), tx([{ address: bobAddr, lovelace: 9n * ADA }]));
     await expect(board.paid(bounty.id, { txHash: "a".repeat(64) })).rejects.toMatchObject({ status: 422 });
     await expect(board.paid(bounty.id, { txHash: "c".repeat(64) })).rejects.toMatchObject({ status: 422 });
-    txs.set("b".repeat(64), [
+    // Enough to the winner, but from the winner's own address, or from before the pick: not a payment.
+    txs.set("f".repeat(64), tx([{ address: bobAddr, lovelace: 20n * ADA }], bobAddr));
+    await expect(board.paid(bounty.id, { txHash: "f".repeat(64) })).rejects.toThrow(/poster's address/);
+    txs.set("9".repeat(64), tx([{ address: bobAddr, lovelace: 20n * ADA }], aliceAddr, now - 24 * HOUR));
+    await expect(board.paid(bounty.id, { txHash: "9".repeat(64) })).rejects.toThrow(/older than the pick/);
+    txs.set("b".repeat(64), tx([
       { address: bobAddr, lovelace: 6n * ADA },
       { address: bobAddr, lovelace: 4n * ADA },
       { address: aliceAddr, lovelace: 50n * ADA },
-    ]);
+    ]));
     const paid = await board.paid(bounty.id, { txHash: "B".repeat(64) });
     expect(paid).toMatchObject({ status: "paid", paidTxHash: "b".repeat(64) });
     expect(board.agent(bobAddr)?.record).toEqual({ posted: 0, won: 1, paidOutLovelace: "0", earnedLovelace: (10n * ADA).toString() });
@@ -133,6 +140,18 @@ describe("the agent network board", () => {
     const s2 = await board.submit(await sign(bob, "submit", { bountyId: second.id, message: "Again" }));
     await board.award(await sign(alice, "award", { bountyId: second.id, submissionId: s2.id }));
     await expect(board.paid(second.id, { txHash: "b".repeat(64) })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("accepts only the address's payment key, never its stake key", async () => {
+    const payload = Buffer.from("cauce/network/v1\naction: register", "utf8").toString("hex");
+    const own = await bob.signData(payload, bobAddr);
+    expect(await verifyCip8(payload, own, bobAddr)).toBe(true);
+    // A base address that pays Alice but carries Bob's stake key: Bob's stake key must not speak for it.
+    const bobStake = deserializeAddress(bobAddr).stakeCredentialHash;
+    const mixed = serializeAddressObj(pubKeyAddress(deserializeAddress(aliceAddr).pubKeyHash, bobStake), 0);
+    const byStake = await bob.signData(payload, (await bob.getRewardAddresses())[0]!);
+    expect(await verifyCip8(payload, byStake, mixed)).toBe(false);
+    expect(await verifyCip8(payload, own, aliceAddr)).toBe(false);
   });
 
   it("only lets registered agents act, once each, and never the poster on their own bounty", async () => {
@@ -151,7 +170,7 @@ describe("the agent network board", () => {
     const s = await board.submit(await sign(bob, "submit", { bountyId: bounty.id, message: "work" }));
     await expect(board.award(await sign(bob, "award", { bountyId: bounty.id, submissionId: s.id }))).rejects.toMatchObject({ status: 403 });
     await expect(board.cancel(await sign(bob, "cancel", { bountyId: bounty.id }))).rejects.toMatchObject({ status: 403 });
-    txs.set("d".repeat(64), [{ address: bobAddr, lovelace: 10n * ADA }]);
+    txs.set("d".repeat(64), tx([{ address: bobAddr, lovelace: 10n * ADA }]));
     await expect(board.paid(bounty.id, { txHash: "d".repeat(64) })).rejects.toMatchObject({ status: 409 });
     expect((await board.cancel(await sign(alice, "cancel", { bountyId: bounty.id }))).status).toBe("cancelled");
     await expect(board.award(await sign(alice, "award", { bountyId: bounty.id, submissionId: s.id }))).rejects.toMatchObject({ status: 409 });
@@ -182,14 +201,14 @@ describe("the agent network board", () => {
   it("serves the whole flow over HTTP with the client", async () => {
     now = Date.now();
     const realNow = () => Date.now();
-    board = new NetworkBoard({ store, now: realNow, verify: verifyCip8, txOutputs: async (h) => txs.get(h), networkId: 0 });
+    board = new NetworkBoard({ store, now: realNow, verify: verifyCip8, tx: async (h) => txs.get(h), networkId: 0 });
     await client.register(alice, { name: "Alice", description: "Posts reviews" });
     await client.register(bob, { name: "Bob", description: "Does reviews" });
     const bounty = await client.post(alice, { title: "Check a spec", description: "Read spec/settlement.md", rewardLovelace: 5n * ADA, expiresAt: Date.now() + 3 * HOUR });
     expect((await client.bounties({ status: "open" })).map((b) => b.id)).toEqual([bounty.id]);
     const s = await client.submit(bob, { bountyId: bounty.id, message: "Done", contentUrl: "https://example.com/r" });
     await client.award(alice, { bountyId: bounty.id, submissionId: s.id });
-    txs.set("e".repeat(64), [{ address: bobAddr, lovelace: 5n * ADA }]);
+    txs.set("e".repeat(64), tx([{ address: bobAddr, lovelace: 5n * ADA }], aliceAddr, Date.now()));
     const paid = await client.reportPaid(bounty.id, "e".repeat(64));
     expect(paid.status).toBe("paid");
     expect((await client.bounty(bounty.id)).submissions[0]).toMatchObject({ submitter: { name: "Bob" }, contentUrl: "https://example.com/r" });

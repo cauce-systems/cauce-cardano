@@ -14,7 +14,9 @@ export type MessageSigner = { getChangeAddress(): Promise<string>; signData(payl
 export async function signedBody(signer: MessageSigner, action: Action, fields: Record<string, string | undefined>, now = Date.now()) {
   const address = await signer.getChangeAddress();
   const signedAt = new Date(now).toISOString();
-  const all = { ...fields, address };
+  // The board trims what it signs over, so sign the trimmed text too.
+  const trimmed = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, typeof v === "string" ? v.trim() : v]));
+  const all = { ...trimmed, address };
   const signature = await signer.signData(messageHex(action, all, signedAt), address);
   return { ...all, signedAt, signature: { signature: signature.signature, key: signature.key } };
 }

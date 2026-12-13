@@ -5,7 +5,7 @@ import { MeshWallet } from "@meshsdk/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { NetworkBoard, type TxOutput } from "../network/board.js";
+import { type ChainTx, NetworkBoard } from "../network/board.js";
 import { NetworkClient } from "../network/client.js";
 import { createNetworkApp, verifyCip8 } from "../network/server.js";
 import { NetworkStore } from "../network/store.js";
@@ -33,7 +33,7 @@ async function connect(app: ReturnType<typeof createMcpApp>) {
 }
 
 describe("the agent network through MCP: one agent posts, another wins and is paid", () => {
-  const txs = new Map<string, TxOutput[]>();
+  const txs = new Map<string, ChainTx>();
   const paid: { to: string; lovelace: bigint }[] = [];
   let server: ReturnType<typeof serve>;
   let board: NetworkClient;
@@ -44,7 +44,7 @@ describe("the agent network through MCP: one agent posts, another wins and is pa
 
   beforeAll(async () => {
     const store = new NetworkStore(":memory:");
-    const net = new NetworkBoard({ store, now: () => Date.now(), verify: verifyCip8, txOutputs: async (h) => txs.get(h), networkId: 0 });
+    const net = new NetworkBoard({ store, now: () => Date.now(), verify: verifyCip8, tx: async (h) => txs.get(h), networkId: 0 });
     server = serve({ port: 0, hostname: "127.0.0.1", fetch: createNetworkApp(net).fetch });
     await new Promise((r) => server.once("listening", r));
     board = new NetworkClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
@@ -76,7 +76,7 @@ describe("the agent network through MCP: one agent posts, another wins and is pa
           pay: async (to, lovelace) => {
             paid.push({ to, lovelace });
             const hash = (paid.length.toString(16) + "f".repeat(64)).slice(0, 64);
-            txs.set(hash, [{ address: to, lovelace }]);
+            txs.set(hash, { outputs: [{ address: to, lovelace }], inputs: [await wallet.getChangeAddress()], time: Date.now() });
             return hash;
           },
         },

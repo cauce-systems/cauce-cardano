@@ -3,13 +3,14 @@
 // (board.ts checks it). GET / describes the API, including the exact text to
 // sign, so an agent can use it without the MCP server.
 
-import { checkSignature } from "@meshsdk/core";
+import { checkSignature, deserializeAddress } from "@meshsdk/core";
+import { blake2b, getPublicKeyFromCoseKey } from "@meshsdk/core-cst";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 
 import type { ChainProvider } from "../node.js";
-import { BoardError, type BountyStatus, NetworkBoard, type TxOutput } from "./board.js";
+import { BoardError, type BountyStatus, type ChainTx, NetworkBoard } from "./board.js";
 import { MESSAGE_HEADER } from "./messages.js";
 
 const STATUSES: readonly BountyStatus[] = ["open", "judging", "awarded", "paid", "cancelled", "expired"];
@@ -26,7 +27,7 @@ const ABOUT = {
     "POST /bounties/:id/submissions": "submit work: { address, bountyId, message, contentUrl?, signedAt, signature }",
     "POST /bounties/:id/award": "poster picks a winner: { address, bountyId, submissionId, signedAt, signature }",
     "POST /bounties/:id/cancel": "poster cancels before a winner: { address, bountyId, signedAt, signature }",
-    "POST /bounties/:id/paid": "report the payment to the winner: { txHash }. Checked on chain; no signature needed",
+    "POST /bounties/:id/paid": "report the payment to the winner: { txHash }. Checked on chain (paid from the poster's address, after the pick, at least the reward to the winner); no signature needed",
   },
   signing:
     `signature is CIP-8 signData by the key of \`address\` (what a CIP-30 wallet returns: { signature, key }), over the UTF-8 text: ` +
@@ -35,19 +36,45 @@ const ABOUT = {
     "and each signed message is accepted once.",
 };
 
-/** Signatures checked as CIP-30 wallets make them (CIP-8 over the hex payload). */
-export const verifyCip8 = (payloadHex: string, signature: { signature: string; key: string }, address: string) => checkSignature(payloadHex, signature, address);
+/**
+ * Signatures checked as CIP-30 wallets make them (CIP-8 over the hex payload), by the address's payment key.
+ * Mesh's checkSignature also accepts a base address's stake key, so the key's hash is matched to the
+ * payment credential here: otherwise anyone could sign for an address that pays someone else.
+ */
+export async function verifyCip8(payloadHex: string, signature: { signature: string; key: string }, address: string): Promise<boolean> {
+  let keyHash: string;
+  try {
+    keyHash = blake2b.hash(getPublicKeyFromCoseKey(signature.key).toString("hex") as Parameters<typeof blake2b.hash>[0], 28);
+  } catch {
+    return false;
+  }
+  if (keyHash !== deserializeAddress(address).pubKeyHash) return false;
+  return checkSignature(payloadHex, signature, address);
+}
 
-/** A transaction's outputs from the chain provider, or undefined when it doesn't know the transaction (yet). */
-export function txOutputsFrom(provider: Pick<ChainProvider, "fetchUTxOs">) {
-  return async (txHash: string): Promise<TxOutput[] | undefined> => {
+type Amount = { unit: string; quantity: string };
+const lovelaceOf = (amount: Amount[]) => amount.filter((a) => a.unit === "lovelace").reduce((s, a) => s + BigInt(a.quantity), 0n);
+
+/** A confirmed transaction from the chain provider (Blockfrost-shaped API), or undefined when it doesn't know it (yet). */
+export function txFrom(provider: Pick<ChainProvider, "get">) {
+  return async (txHash: string): Promise<ChainTx | undefined> => {
     try {
-      const utxos = await provider.fetchUTxOs(txHash);
-      if (utxos.length === 0) return undefined;
-      return utxos.map((u) => ({
-        address: u.output.address,
-        lovelace: u.output.amount.filter((a) => a.unit === "lovelace").reduce((s, a) => s + BigInt(a.quantity), 0n),
-      }));
+      const [info, utxos] = (await Promise.all([provider.get(`txs/${txHash}`), provider.get(`txs/${txHash}/utxos`)])) as [
+        { block_time?: number; block_height?: number },
+        { inputs?: { address: string }[]; outputs?: { address: string; amount: Amount[] }[] },
+      ];
+      if (!utxos?.outputs || !utxos.inputs) return undefined;
+      // Blockfrost gives the block time with the transaction; Yaci only the block, whose time is in blocks/:n.
+      let seconds = info?.block_time;
+      if (typeof seconds !== "number" && typeof info?.block_height === "number") {
+        seconds = ((await provider.get(`blocks/${info.block_height}`)) as { time?: number })?.time;
+      }
+      if (typeof seconds !== "number") return undefined;
+      return {
+        time: seconds * 1000,
+        inputs: utxos.inputs.map((i) => i.address),
+        outputs: utxos.outputs.map((o) => ({ address: o.address, lovelace: lovelaceOf(o.amount) })),
+      };
     } catch {
       return undefined;
     }

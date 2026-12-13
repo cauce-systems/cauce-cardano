@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { type ChainEnv, createProvider, resolveNetwork } from "../node.js";
 import { NetworkBoard } from "./board.js";
 import { NetworkClient, payWinner } from "./client.js";
-import { createNetworkApp, txOutputsFrom, verifyCip8 } from "./server.js";
+import { createNetworkApp, txFrom, verifyCip8 } from "./server.js";
 import { NetworkStore } from "./store.js";
 
 // Against a running devnet: two agents register, one posts a bounty, the other
@@ -47,7 +47,7 @@ describe.runIf(onDevnet)("agent network on the devnet", () => {
       const worker = await agent("0");
 
       const store = new NetworkStore(":memory:");
-      const board = new NetworkBoard({ store, now: () => Date.now(), verify: verifyCip8, txOutputs: txOutputsFrom(provider), networkId: 0 });
+      const board = new NetworkBoard({ store, now: () => Date.now(), verify: verifyCip8, tx: txFrom(provider), networkId: 0 });
       const server = serve({ port: 0, hostname: "127.0.0.1", fetch: createNetworkApp(board).fetch });
       await new Promise((r) => server.once("listening", r));
       const client = new NetworkClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);

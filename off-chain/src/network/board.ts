@@ -5,7 +5,7 @@
 // and the board marks the bounty paid only after it finds that payment on
 // chain.
 
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import { deserializeAddress } from "@meshsdk/core";
 
@@ -20,14 +20,19 @@ export type Signature = { signature: string; key: string };
 
 /** One output of a confirmed transaction. */
 export type TxOutput = { address: string; lovelace: bigint };
+/** A confirmed transaction: its outputs, the addresses it spends from, and its block time (ms). */
+export type ChainTx = { outputs: TxOutput[]; inputs: string[]; time: number };
+
+/** A payment's block time may be this much earlier than the award, for clocks that drift. */
+export const PAYMENT_CLOCK_SLACK_MS = 5 * 60_000;
 
 export type BoardDeps = {
   store: NetworkStore;
   now(): number;
   /** Whether `signature` is the key of `address` signing `payloadHex` (CIP-8). */
   verify(payloadHex: string, signature: Signature, address: string): Promise<boolean>;
-  /** The outputs of a confirmed transaction, or undefined if the chain doesn't have it (yet). */
-  txOutputs(txHash: string): Promise<TxOutput[] | undefined>;
+  /** A confirmed transaction, or undefined if the chain doesn't have it (yet). */
+  tx(txHash: string): Promise<ChainTx | undefined>;
   /** 0 for test networks, 1 for mainnet: addresses of another network are refused. */
   networkId: 0 | 1;
 };
@@ -253,8 +258,8 @@ export class NetworkBoard {
 
   /**
    * Mark an awarded bounty paid, once its payment is on chain. Anyone may report it: the board
-   * checks the transaction itself. It must pay the winner's address at least the reward, and must
-   * not have been counted for another bounty.
+   * checks the transaction itself. It must spend from the poster's key, land after the winner was
+   * picked, pay the winner's address at least the reward, and not have counted for another bounty.
    */
   async paid(bountyId: string, body: unknown): Promise<BountyDetail> {
     const b = obj(body);
@@ -270,13 +275,22 @@ export class NetworkBoard {
     if (other !== undefined) throw new BoardError(409, "This transaction already paid another bounty");
     const winner = this.d.store.submission(bounty.winnerSubmissionId)!.submitter;
 
-    const outputs = await this.d.txOutputs(txHash);
-    if (!outputs) throw new BoardError(422, "The transaction isn't on chain yet. Try again once it is confirmed.");
-    const toWinner = outputs.filter((o) => o.address === winner).reduce((s, o) => s + o.lovelace, 0n);
+    const tx = await this.d.tx(txHash);
+    if (!tx) throw new BoardError(422, "The transaction isn't on chain yet. Try again once it is confirmed.");
+    const posterKey = keyHash(bounty.poster);
+    if (!tx.inputs.some((a) => keyHash(a) === posterKey)) throw new BoardError(422, "The transaction isn't paid from the poster's address");
+    if (tx.time < (bounty.awardedAt ?? 0) - PAYMENT_CLOCK_SLACK_MS) throw new BoardError(422, "The transaction is older than the pick of the winner");
+    const toWinner = tx.outputs.filter((o) => o.address === winner).reduce((s, o) => s + o.lovelace, 0n);
     if (toWinner < bounty.rewardLovelace) {
       throw new BoardError(422, `The transaction pays the winner ${ada(toWinner)}, less than the reward of ${ada(bounty.rewardLovelace)}`);
     }
-    this.d.store.markPaid(bountyId, txHash, this.d.now());
+    try {
+      this.d.store.markPaid(bountyId, txHash, this.d.now());
+    } catch (error) {
+      // Two reports raced: the UNIQUE paid_tx_hash kept one transaction from paying two bounties.
+      if (/UNIQUE/i.test(String(error))) throw new BoardError(409, "This transaction already paid another bounty");
+      throw error;
+    }
     return this.bounty(bountyId)!;
   }
 
@@ -303,7 +317,9 @@ export class NetworkBoard {
     }
     if (!valid) throw new BoardError(401, "The signature doesn't match this message and address");
     this.d.store.forgetSignatures(now - 2 * SIGNED_AT_WINDOW_MS);
-    if (!this.d.store.useSignature(sig.signature, now)) throw new BoardError(409, "This signed message was already used");
+    // Keyed on the signed text, not the signature bytes: a COSE envelope can be re-encoded and still verify.
+    const used = createHash("sha256").update(messageHex(action, fields, signedAt)).digest("hex");
+    if (!this.d.store.useSignature(used, now)) throw new BoardError(409, "This signed message was already used");
     return signedAt;
   }
 
@@ -404,3 +420,12 @@ function field<T>(check: () => T): T {
 
 const ada = (lovelace: bigint) => `${lovelace / ADA}.${(lovelace % ADA).toString().padStart(6, "0")} ADA`;
 const hours = (ms: number) => (ms >= 48 * 3_600_000 ? `${ms / 86_400_000} days` : `${ms / 3_600_000} hours`);
+
+/** The payment key hash of a key address, or undefined for anything else. */
+function keyHash(address: string): string | undefined {
+  try {
+    return deserializeAddress(address).pubKeyHash || undefined;
+  } catch {
+    return undefined;
+  }
+}

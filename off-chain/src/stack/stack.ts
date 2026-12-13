@@ -27,7 +27,7 @@ import { createMcpApp } from "../mcp/server.js";
 import { chainParts, relayerClient, tabsContext } from "../mcp/wire.js";
 import { NetworkBoard } from "../network/board.js";
 import { NetworkClient, payWinner } from "../network/client.js";
-import { createNetworkApp, txOutputsFrom, verifyCip8 } from "../network/server.js";
+import { createNetworkApp, txFrom, verifyCip8 } from "../network/server.js";
 import { NetworkStore } from "../network/store.js";
 import { launchMandateWallet, type MandateWallet } from "../mandate-wallet-deploy.js";
 import { DEMO_CAPS } from "../mandate-wallet.js";
@@ -326,7 +326,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     store: networkStore,
     now: () => Date.now(),
     verify: verifyCip8,
-    txOutputs: txOutputsFrom(provider),
+    tx: txFrom(provider),
     networkId: deployment.networkId === 1 ? 1 : 0,
   });
   const networkServer = serve({ fetch: createNetworkApp(board).fetch, port: o.ports?.network ?? 0, hostname: "127.0.0.1" });
@@ -357,7 +357,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
       ...chainParts(wire),
       tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: timing.tabHours.min, defaultHours: timing.tabHours.default, maxHours: timing.tabHours.max } }),
       // The agent signs board messages with its own key and pays winners from its own address.
-      network: { client: new NetworkClient(networkUrl), signer: agent, pay: (to, lovelace) => payWinner(chain, agent, to, lovelace), maxRewardLovelace: 20n * ADA, now: () => Date.now() },
+      network: { client: new NetworkClient(networkUrl), signer: agent, pay: (to, lovelace) => payWinner(chain, agent, to, lovelace), maxRewardLovelace: 20n * ADA, now: () => Date.now(), ...(o.networkFile ? { paymentsFile: `${o.networkFile}.payments.json` } : {}) },
       now: () => Date.now(),
       config: { lovelacePerUsd, minPriceLovelace: 2n * ADA, quoteTtlMs: 120_000, orderTtlMs: timing.orderTtlMs, waitMs: timing.buyWaitMs, pollMs: 3_000 },
     },

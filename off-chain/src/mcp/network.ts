@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import type { BountyDetail, BountyView } from "../network/board.js";
 import type { MessageSigner, NetworkClient } from "../network/client.js";
+import { PaymentLog, UncertainPayment } from "./payment-log.js";
 import { fail, ok } from "./result.js";
 
 const ADA = 1_000_000n;
@@ -22,6 +23,8 @@ export type NetworkContext = {
   pay(address: string, lovelace: bigint): Promise<string>;
   /** The most this server lets the agent offer or pay for one bounty, whatever the board allows. */
   maxRewardLovelace: bigint;
+  /** Where the payments the agent made are kept across restarts. In memory when omitted. */
+  paymentsFile?: string;
   now(): number;
 };
 
@@ -52,7 +55,7 @@ const detail = (b: BountyDetail) => ({
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export function registerNetwork(server: McpServer, n: NetworkContext, payments: Map<string, string> = new Map()) {
+export function registerNetwork(server: McpServer, n: NetworkContext, payments: PaymentLog = new PaymentLog()) {
   server.registerTool(
     "network_register",
     {
@@ -167,10 +170,17 @@ export function registerNetwork(server: McpServer, n: NetworkContext, payments: 
       description:
         "For a bounty this agent posted: pick the winning submission and pay the reward to the winner's address from the agent's own address. " +
         "This SPENDS the agent's ADA: only call it after the person agreed to the winner. The board then checks the payment on chain and marks the bounty paid.",
-      inputSchema: z.object({ bountyId: z.string(), submissionId: z.string().describe("The winning submission's id, from get_bounty") }),
+      inputSchema: z.object({
+        bountyId: z.string(),
+        submissionId: z.string().describe("The winning submission's id, from get_bounty"),
+        retryUncertainPayment: z
+          .boolean()
+          .optional()
+          .describe("Only after an earlier attempt was reported uncertain AND the person checked the agent's address and confirmed no payment to the winner went out"),
+      }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
-    async ({ bountyId, submissionId }) => {
+    async ({ bountyId, submissionId, retryUncertainPayment }) => {
       let bounty: BountyDetail;
       try {
         bounty = await n.client.bounty(bountyId);
@@ -192,16 +202,24 @@ export function registerNetwork(server: McpServer, n: NetworkContext, payments: 
       } else if (bounty.winner?.submissionId !== submissionId) {
         return fail("This bounty already has another winner. Pay that one: call award_bounty with its submission id.");
       }
-      const winner = bounty.winner!;
+      // Pay only the winner the person chose: the board's answer must name that submission and its author.
+      const winner = bounty.winner;
+      const chosen = bounty.submissions.find((s) => s.id === submissionId);
+      if (!winner || winner.submissionId !== submissionId || !chosen || chosen.submitter.address !== winner.address) {
+        return fail("The board's winner doesn't match the chosen submission. Nothing was paid: call get_bounty and check.");
+      }
       // A payment that landed but wasn't recorded is reported again, never paid twice.
-      let txHash = payments.get(bountyId);
-      if (txHash === undefined) {
-        try {
-          txHash = await n.pay(winner.address, reward);
-        } catch (error) {
-          return fail(`The winner is picked, but the payment failed: ${message(error)}. Call award_bounty again to retry the payment.`);
+      let txHash: string;
+      try {
+        txHash = await payments.once(bountyId, () => n.pay(winner.address, reward), retryUncertainPayment === true);
+      } catch (error) {
+        if (error instanceof UncertainPayment) {
+          return fail(
+            `${error.message} Nothing was paid now. Ask the person to check the agent's address for a payment of ${ada(reward)} to ${winner.address}. ` +
+              "If there is none, call award_bounty again with retryUncertainPayment: true.",
+          );
         }
-        payments.set(bountyId, txHash);
+        return fail(`The winner is picked, but the payment failed: ${message(error)}. It may still reach the chain, so check the agent's address before any retry.`);
       }
       try {
         const paid = await n.client.reportPaid(bountyId, txHash);
