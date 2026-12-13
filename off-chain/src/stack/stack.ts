@@ -65,6 +65,8 @@ export type StackOptions = {
   stockFile?: string;
   /** Keep the agent network (agents, bounties, submissions) in this SQLite file. In memory when omitted. */
   networkFile?: string;
+  /** Keep the gateway's tab records and paid calls in this SQLite file, so a restart doesn't empty the providers screen. In memory when omitted. */
+  gatewayFile?: string;
   /** Progress lines while the stack is being built, and from the relayer and gateway afterwards. */
   say?: (line: string) => void;
 };
@@ -304,7 +306,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   void runLoop(relayer, 3_000, stopLoops.signal, say);
 
   say("Starting the gateway");
-  const store = new SqliteTabStore(":memory:");
+  const store = new SqliteTabStore(o.gatewayFile ?? ":memory:");
   const gateway = wireGateway({
     chain,
     deployment,
