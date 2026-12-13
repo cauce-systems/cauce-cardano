@@ -16,7 +16,9 @@ import {
   ReceiptIcon as Receipt,
   ShieldCheckIcon as ShieldCheck,
   SquaresFourIcon as SquaresFour,
+  TargetIcon as Target,
   TrophyIcon as Trophy,
+  UsersThreeIcon as UsersThree,
   WalletIcon as Wallet,
   WarningCircleIcon as WarningCircle,
   WarningIcon as Warning,
@@ -40,6 +42,8 @@ export const DashboardIcon = icon(SquaresFour)
 export const PoolIcon = icon(Bank)
 export const ProvidersIcon = icon(Plugs)
 export const PointsIcon = icon(Trophy)
+export const NetworkIcon = icon(UsersThree)
+export const BountyIcon = icon(Target, 24)
 export const WalletIcon = icon(Wallet)
 export const DepositIcon = icon(ArrowLineDown, 18)
 export const RedeemIcon = icon(ArrowLineUp, 18)

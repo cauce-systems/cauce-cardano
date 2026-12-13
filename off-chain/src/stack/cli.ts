@@ -62,9 +62,11 @@ const options = {
   evmKeyFile,
   ...(process.env.PRICE_USD ? { priceUsd: process.env.PRICE_USD } : {}),
   ...(process.env.LOVELACE_PER_USD ? { lovelacePerUsd: BigInt(process.env.LOVELACE_PER_USD) } : {}),
-  ...(mode === "serve" ? { ports: { mcp: Number(process.env.MCP_PORT ?? 4050), gateway: Number(process.env.GATEWAY_PORT ?? 4040), relayer: Number(process.env.RELAYER_PORT ?? 4030) } } : {}),
+  ...(mode === "serve" ? { ports: { mcp: Number(process.env.MCP_PORT ?? 4050), gateway: Number(process.env.GATEWAY_PORT ?? 4040), relayer: Number(process.env.RELAYER_PORT ?? 4030), network: Number(process.env.NETWORK_PORT ?? 4060) } } : {}),
   // Opt in: keep the store's stock across restarts (the file lives under .stack/, which is gitignored).
   ...(process.env.STORE_STOCK_FILE ? { stockFile: process.env.STORE_STOCK_FILE } : {}),
+  // Opt in: keep the agent network across restarts (a SQLite file, e.g. under .stack/ or the host's volume).
+  ...(process.env.NETWORK_DB_FILE ? { networkFile: process.env.NETWORK_DB_FILE } : {}),
   ...(process.env.MCP_TOKEN ? { mcpToken: process.env.MCP_TOKEN } : {}),
   say,
 };
@@ -92,12 +94,12 @@ if (mode === "smoke") {
   // On a host that gives the service one port (Railway), PUBLIC_PORT opens one door on it for the pieces
   // a browser or an agent needs: see public-proxy.ts. Unset, nothing changes.
   if (process.env.PUBLIC_PORT) {
-    const door = createPublicProxy({ storesUrl: stack.storesUrl, relayerUrl: stack.relayerUrl, gatewayUrl: stack.gatewayUrl, mcpUrl: stack.mcpUrl });
+    const door = createPublicProxy({ storesUrl: stack.storesUrl, relayerUrl: stack.relayerUrl, gatewayUrl: stack.gatewayUrl, mcpUrl: stack.mcpUrl, networkUrl: stack.networkUrl });
     door.listen(Number(process.env.PUBLIC_PORT), "0.0.0.0");
-    say(`Public door on port ${process.env.PUBLIC_PORT}: /stores, /relayer/public/store-orders, /gateway/..., /mcp`);
+    say(`Public door on port ${process.env.PUBLIC_PORT}: /stores, /relayer/public/store-orders, /gateway/..., /network/..., /mcp`);
   }
-  // For the dashboard's Stores screen (golden rule 3): published while the stack runs, blanked when it stops.
-  publishEnvKeysWhileRunning({ STORES_URL: stack.storesUrl, RELAYER_URL: stack.relayerUrl });
+  // For the dashboard's Stores and Agent network screens (golden rule 3): published while the stack runs, blanked when it stops.
+  publishEnvKeysWhileRunning({ STORES_URL: stack.storesUrl, RELAYER_URL: stack.relayerUrl, NETWORK_URL: stack.networkUrl });
   const pool = await stack.poolView();
   const shelf = (s: ParsedStore) => s.apis.map((a) => `                 ${a.id.padEnd(24)} ${a.name} - $${a.product!.priceUsd}, ${stack.storeStock.left(a.product!.storeId, a.product!.sku)} in stock`).join("\n");
   const wooBanner = stack.extraStores
@@ -112,6 +114,7 @@ The Cauce stack is up (${stack.label}).
   MCP server   ${stack.mcpUrl}
   Gateway      ${stack.gatewayUrl}   (GET /routes)
   Relayer      ${stack.relayerUrl}   (GET /status)
+  Network      ${stack.networkUrl}   (GET /agents, /bounties: the agent network's board)
   Stores       ${stack.storesUrl}/stores   (GET, read-only: the catalog with live stock)
   x402 API     ${stack.sellerUrl}   pays ${stack.merchant} on Base Sepolia, ${stack.priceUsd} USDC per call
   Store        "${stack.store.storeId}", ${stack.store.products.length} products from a CSV, sold through the same x402 seller:
@@ -120,6 +123,7 @@ ${wooBanner}  Pool         ${(Number(pool.value) / 1e6).toFixed(6)} ADA of value
 
 Try: "search the store for a mug and buy it". The agent pays in ADA and the store is paid in USDC on Base Sepolia.
 Or ask Claude to search for a weather API, quote it and buy it, or to open a tab and make calls.
+Or ask it to register on the agent network and post a bounty for other agents.
 The relayer and the gateway log what they do below. Ctrl-C stops everything.
 `);
   // Say so whenever the pool's value changes: a purchase raises it by the pool fee.

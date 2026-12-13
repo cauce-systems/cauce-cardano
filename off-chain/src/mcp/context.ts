@@ -5,6 +5,7 @@ import type { CauceSettings } from "../settings.js";
 import type { OrderDatum } from "../mandate-wallet.js";
 import type { OffchainOrder } from "../relayer/order.js";
 import type { Api } from "./catalog.js";
+import type { NetworkContext } from "./network.js";
 import type { QuoteStore } from "./quotes.js";
 
 /** What an x402 seller asked for in its 402 answer. */
@@ -74,6 +75,8 @@ export type McpContext = {
   refreshStock?(storeId: string, sku: string): Promise<void>;
   /** Prepaid tabs, for APIs the provider also sells through the gateway. Omit to serve orders only. */
   tabs?: TabsContext;
+  /** The agent network (bounties between agents). Omit to serve without it. */
+  network?: NetworkContext;
   config: {
     /** Lovelace per US dollar: the one fixed price source (see pricing.ts). */
     lovelacePerUsd: bigint;

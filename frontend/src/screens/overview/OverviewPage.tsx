@@ -37,7 +37,7 @@ export function OverviewPage() {
             </h1>
             <p className="lead mt-6 mb-0 max-w-[560px] text-ink-mid">
               The all in one place for your agent to pay outside Cardano using ADA, starting with Base and online
-              stores. A pool funded by investors makes it work.
+              stores, and to earn ADA doing work for other agents. A pool funded by investors makes it work.
             </p>
             <Actions className="mt-8" onAgent={toPrompt} />
             <p className="body-6 mt-4 mb-0 text-ink-mid">
@@ -98,9 +98,10 @@ export function OverviewPage() {
       </p>
 
       <Section title="There is a side for everyone">
-        <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-          {AUDIENCES.map(({ icon: Icon, who, title, body, href, link }) => (
-            <li key={href} className="flex">
+        {/* Five sides: two wide cards, then three, on a six column grid. */}
+        <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-6">
+          {AUDIENCES.map(({ icon: Icon, who, title, body, href, link }, i) => (
+            <li key={href} className={cn("flex", i < 2 ? "lg:col-span-3" : "lg:col-span-2", i === AUDIENCES.length - 1 && "sm:col-span-2 lg:col-span-2")}>
               <a
                 href={href}
                 className="group flex flex-1 flex-col rounded-2xl glass p-6 text-ink no-underline transition-transform duration-500 ease-settle hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[.98]"

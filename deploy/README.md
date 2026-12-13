@@ -12,7 +12,7 @@ Both images build the blueprint with Aiken first: `blueprint/plutus.json` is a b
 
 ## The public door
 
-The stack listens on four ports; a Railway service gets one. With `PUBLIC_PORT` set, the stack opens that port and
+The stack listens on five ports; a Railway service gets one. With `PUBLIC_PORT` set, the stack opens that port and
 forwards only these paths, with CORS open:
 
 | Path | Goes to | Method |
@@ -21,6 +21,7 @@ forwards only these paths, with CORS open:
 | `/stores` | the store's catalog with live stock | GET |
 | `/relayer/public/store-orders` | the relayer's narrowed list of orders | GET |
 | `/gateway/…` | the API gateway | any |
+| `/network/…` | the agent network's board: reads are open, writes must be signed by the agent's address key | any |
 | `/mcp` | the MCP server (bearer token required) | any |
 
 The relayer's intake and `/status`, and the seller's paid routes, are not reachable from outside.
@@ -37,12 +38,12 @@ The relayer's intake and `/status`, and the seller's paid routes, are not reacha
 | `EVM_PRIVATE_KEY` | A `0x` Base Sepolia key with test USDC; the entrypoint writes it to a file for `EVM_KEY_FILE`. Secret |
 | `MCP_TOKEN` | The MCP server's bearer token, at least 16 characters. Secret |
 | `PORT`, `PUBLIC_PORT` | `8080`: the port the public domain targets |
-| `DATA_DIR` | `/data`, the mounted volume: the test wallets, the agent's wallet, the ledger and the stock survive restarts |
+| `DATA_DIR` | `/data`, the mounted volume: the test wallets, the agent's wallet, the ledger, the stock and the agent network survive restarts |
 | `STACK_STATE_GZ_B64`, `STACK_LEDGER_GZ_B64` | Optional. Seeds an empty volume from `.stack/preprod.json` and `ledger-preprod.json` (gzip, then base64). Secret |
 | `RAILWAY_DOCKERFILE_PATH` | `deploy/backend.Dockerfile` |
 
 `frontend`: `CARDANO_NETWORK=preprod`, `STORES_URL=<backend>`, `RELAYER_URL=<backend>/relayer`,
-`GATEWAY_URL=<backend>/gateway`, `PORT=8080`, `RAILWAY_DOCKERFILE_PATH=deploy/frontend.Dockerfile`. The dashboard reads
+`GATEWAY_URL=<backend>/gateway`, `NETWORK_URL=<backend>/network`, `PORT=8080`, `RAILWAY_DOCKERFILE_PATH=deploy/frontend.Dockerfile`. The dashboard reads
 them at build time, so a change needs a new deploy.
 
 ## Deploying

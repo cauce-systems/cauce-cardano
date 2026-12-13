@@ -6,6 +6,7 @@ declare const __ROOT_ENV__: {
   GATEWAY_URL?: string;
   STORES_URL?: string;
   RELAYER_URL?: string;
+  NETWORK_URL?: string;
 };
 
 // The validator titles in ../blueprint/plutus.json, or null without one.
