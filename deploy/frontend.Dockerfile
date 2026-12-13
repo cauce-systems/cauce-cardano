@@ -1,6 +1,6 @@
 # The Cauce dashboard, built and served by Caddy, for Railway.
 # Build context: the repository root. The dashboard reads the backend's addresses at build time
-# (frontend/vite.config.ts): set STORES_URL, RELAYER_URL and GATEWAY_URL as service variables.
+# (frontend/vite.config.ts): set STORES_URL, RELAYER_URL, GATEWAY_URL and NETWORK_URL as service variables.
 FROM node:24-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
@@ -25,7 +25,8 @@ ARG CARDANO_NETWORK=preprod
 ARG STORES_URL=
 ARG RELAYER_URL=
 ARG GATEWAY_URL=
-ENV CARDANO_NETWORK=$CARDANO_NETWORK STORES_URL=$STORES_URL RELAYER_URL=$RELAYER_URL GATEWAY_URL=$GATEWAY_URL
+ARG NETWORK_URL=
+ENV CARDANO_NETWORK=$CARDANO_NETWORK STORES_URL=$STORES_URL RELAYER_URL=$RELAYER_URL GATEWAY_URL=$GATEWAY_URL NETWORK_URL=$NETWORK_URL
 RUN cd frontend && npm run build
 
 FROM caddy:2-alpine

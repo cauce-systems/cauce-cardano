@@ -35,5 +35,7 @@ if [ -n "${EVM_PRIVATE_KEY:-}" ]; then
   unset EVM_PRIVATE_KEY
 fi
 export STORE_STOCK_FILE="${STORE_STOCK_FILE:-$DATA_DIR/stack/stock.json}"
+# The agent network (agents, bounties, submissions) survives restarts on the volume too.
+export NETWORK_DB_FILE="${NETWORK_DB_FILE:-$DATA_DIR/stack/network.sqlite}"
 
 exec node_modules/.bin/tsx src/stack/cli.ts serve
