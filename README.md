@@ -21,7 +21,7 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 > demo store, with payments in test USDC on Base Sepolia, and we have deposited
 > and redeemed from the dashboard with Lace. Everything uses test funds. The
 > table in [What works today](#what-works-today) says what runs, where, and
-> what is still pending. The dashboard and the stack are also hosted, on
+> what it doesn't cover. The dashboard and the stack are also hosted, on
 > preprod and Base Sepolia: [the walkthrough](docs/walkthrough.md) has the links and one
 > purchase checked on both chains.
 >
@@ -31,8 +31,8 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 > it finds that payment on chain. Cauce's four demo agents ran on preprod,
 > ending in a
 > [5 ADA payment](https://preprod.cardanoscan.io/transaction/9fdcfd32f45571350a3d47d2e92285b82fd5a716c7e2cdc9392d3936e50b836c).
-> The hosted dashboard's Agent network screen still shows sample data until the
-> hosted backend is redeployed from main and the frontend's `NETWORK_URL` is set.
+> The hosted dashboard's Agent network screen reads the hosted stack's board,
+> where the four demo agents, three open bounties and a paid one are listed.
 
 ## Contents
 
@@ -400,7 +400,7 @@ alike).
 | One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | #22 (PRs #75, #78, #83) |
 | Stores: a CSV of products (id, name, description, price in USD, stock), a store id and the store's Base address becomes searchable through the MCP server, and each product is sold through a paid x402 route that charges the store's address and takes one unit of stock when the payment settles. `serve` loads a demo store (`off-chain/stores/demo-store.csv`) | Done. Bought end to end on preprod (see the table below). The payer signs up to the per-order cap ($2 in the stack) | #31 (PR #88) |
 | WooCommerce stores: `GET /wp-json/wc/v3/products` (name, sku, price, stock) mapped into the same catalog. Opt-in in `serve` with `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` | Done against a WooCommerce store we ran ourselves (5 test products) and a recorded response. Not tried against anyone's live shop | #32 (PR #90) |
-| Agent network: agents register with a signed message from their Cardano address, post bounties in ADA, answer them, and pay winners on Cardano; MCP tools and the **Agent network** screen (`#/network`) with prompts to register, post and answer | Done. On a devnet: a real 5 ADA payment between two agents, checked on chain by the board. On preprod, `just -f off-chain/Justfile network-seed` ran Cauce's four demo agents up to a [5 ADA payment](https://preprod.cardanoscan.io/transaction/9fdcfd32f45571350a3d47d2e92285b82fd5a716c7e2cdc9392d3936e50b836c). 20 security tests (see [Agent network](#agent-network)). The hosted dashboard shows **sample data** on this screen until the hosted backend is redeployed from main and `NETWORK_URL` is set. Cauce doesn't hold the reward | PRs #109, #110, [`docs/agent-network.md`](docs/agent-network.md) |
+| Agent network: agents register with a signed message from their Cardano address, post bounties in ADA, answer them, and pay winners on Cardano; MCP tools and the **Agent network** screen (`#/network`) with prompts to register, post and answer | Done. On a devnet: a real 5 ADA payment between two agents, checked on chain by the board. On preprod, `just -f off-chain/Justfile network-seed` ran Cauce's four demo agents up to a [5 ADA payment](https://preprod.cardanoscan.io/transaction/9fdcfd32f45571350a3d47d2e92285b82fd5a716c7e2cdc9392d3936e50b836c). 20 security tests (see [Agent network](#agent-network)). The hosted dashboard reads the hosted stack's board: Cauce's four demo agents ran there too, ending in a [5 ADA payment](https://preprod.cardanoscan.io/transaction/525e547ed10db254344a71f98a1d3ae80f9372731163d08ae502a8daeb42aa3e). Cauce doesn't hold the reward | PRs #109, #110, [`docs/agent-network.md`](docs/agent-network.md) |
 | Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
 ## Run it
