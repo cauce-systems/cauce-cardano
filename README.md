@@ -560,6 +560,7 @@ in [`off-chain/deployments/preprod-v1-before-points.json`](off-chain/deployments
 | `pool` | Pool state and Cardano balance | [`addr_test1wzjswfz48pdpayag8dvhue3wkr8y2vj3qmkfzsufyf5tw5gjtxg7h`](https://preprod.cardanoscan.io/address/addr_test1wzjswfz48pdpayag8dvhue3wkr8y2vj3qmkfzsufyf5tw5gjtxg7h) (script hash `a5072455385a1e93a83b597e662eb0ce45325106ec9143892268b751`) |
 | `share` | Pool NFT and share tokens (policy ID) | [`c36cfdad5fc325d747bf81540c91addff27b15d5351f96bec77ce061`](https://preprod.cardanoscan.io/tokenPolicy/c36cfdad5fc325d747bf81540c91addff27b15d5351f96bec77ce061) |
 | Settings instance | Fees and caps (`settings_policy`) | [`eec14a36eaa9fa6c8b4c0183643c10beafea579e831d5eecc88fa774`](https://preprod.cardanoscan.io/tokenPolicy/eec14a36eaa9fa6c8b4c0183643c10beafea579e831d5eecc88fa774) |
+| Settings instance, address | The script address that holds the Settings UTxO | [`addr_test1wrhvzj3ka25l5mytfsqcxepuzzl2l6jhn6p36hhvez86waqwdyn0q`](https://preprod.cardanoscan.io/address/addr_test1wrhvzj3ka25l5mytfsqcxepuzzl2l6jhn6p36hhvez86waqwdyn0q) |
 
 | Transaction | What it proves | Tx |
 |---|---|---|
