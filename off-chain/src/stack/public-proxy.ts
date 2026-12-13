@@ -6,6 +6,7 @@
 //   GET  /stores                      the stores' catalog           -> the x402 seller
 //   GET  /relayer/public/store-orders the orders, narrowed          -> the relayer
 //   *    /gateway/...                 the API gateway               -> the gateway
+//   *    /network/...                 the agent network's board     -> the board (writes are signed)
 //   *    /mcp                         the MCP server (bearer token) -> the MCP server
 //
 // The relayer's order intake and /status, and the seller's paid routes, stay on the inside.
@@ -17,6 +18,8 @@ export type ProxyTargets = {
   storesUrl: string;
   relayerUrl: string;
   gatewayUrl: string;
+  /** The agent network's board. Optional: without it, /network is not served. */
+  networkUrl?: string;
   /** The MCP server's URL, path included (`…/mcp`). */
   mcpUrl: string;
 };
@@ -32,6 +35,9 @@ export function createPublicProxy(t: ProxyTargets): Server {
     { method: get, match: (p) => (p === "/stores" ? "/stores" : null), target: t.storesUrl },
     { method: get, match: (p) => (p === "/relayer/public/store-orders" ? "/public/store-orders" : null), target: t.relayerUrl },
     { method: any, match: (p) => (p === "/gateway" ? "/" : p.startsWith("/gateway/") ? p.slice("/gateway".length) : null), target: t.gatewayUrl },
+    ...(t.networkUrl
+      ? [{ method: any, match: (p: string) => (p === "/network" ? "/" : p.startsWith("/network/") ? p.slice("/network".length) : null), target: t.networkUrl }]
+      : []),
     { method: any, match: (p) => (p === "/mcp" || p.startsWith("/mcp/") ? mcp.pathname + p.slice("/mcp".length) : null), target: mcp.origin },
   ];
 

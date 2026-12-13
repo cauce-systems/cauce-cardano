@@ -25,6 +25,10 @@ import { type ParsedStore, type StoreProduct, parseStoreCsv, storeFromProducts }
 import { QuoteStore } from "../mcp/quotes.js";
 import { createMcpApp } from "../mcp/server.js";
 import { chainParts, relayerClient, tabsContext } from "../mcp/wire.js";
+import { NetworkBoard } from "../network/board.js";
+import { NetworkClient, payWinner } from "../network/client.js";
+import { createNetworkApp, txOutputsFrom, verifyCip8 } from "../network/server.js";
+import { NetworkStore } from "../network/store.js";
 import { launchMandateWallet, type MandateWallet } from "../mandate-wallet-deploy.js";
 import { DEMO_CAPS } from "../mandate-wallet.js";
 import { type ChainEnv, type ChainProvider, createProvider, resolveNetwork } from "../node.js";
@@ -51,7 +55,7 @@ export type StackOptions = {
   /** Lovelace per USD, the one fixed price source (default 2.5 ADA per USD). */
   lovelacePerUsd?: bigint;
   /** Fixed ports for the three HTTP faces; 0 (default) picks free ones. */
-  ports?: { mcp?: number; gateway?: number; relayer?: number };
+  ports?: { mcp?: number; gateway?: number; relayer?: number; network?: number };
   mcpToken?: string;
   /** The store that sells through the x402 seller: its id and CSV catalog (default: stores/demo-store.csv as "demo"). */
   store?: { storeId: string; csvFile: string };
@@ -59,6 +63,8 @@ export type StackOptions = {
   extraStores?: { storeId: string; products: StoreProduct[]; payTo?: string; /** Read the shop's products again: its stock is re-read before each quote of one of its products. */ readProducts?: () => Promise<StoreProduct[]> }[];
   /** Keep the store's stock in this file (under .stack/), so a restart doesn't resell. In memory when omitted. */
   stockFile?: string;
+  /** Keep the agent network (agents, bounties, submissions) in this SQLite file. In memory when omitted. */
+  networkFile?: string;
   /** Progress lines while the stack is being built, and from the relayer and gateway afterwards. */
   say?: (line: string) => void;
 };
@@ -92,6 +98,8 @@ export type Stack = {
   mcpToken: string;
   gatewayUrl: string;
   relayerUrl: string;
+  /** The agent network's board: agents, bounties and submissions (GET is public). */
+  networkUrl: string;
   ledger: MemoryLedger;
   gateway: ReturnType<typeof wireGateway>;
   priceUsd: string;
@@ -312,6 +320,19 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
   const gatewayUrl = `http://127.0.0.1:${(gatewayServer.address() as { port: number }).port}`;
   void runClaimLoop(gateway, timing.claimEveryMs, stopLoops.signal, say);
 
+  say("Starting the agent network board");
+  const networkStore = new NetworkStore(o.networkFile ?? ":memory:");
+  const board = new NetworkBoard({
+    store: networkStore,
+    now: () => Date.now(),
+    verify: verifyCip8,
+    txOutputs: txOutputsFrom(provider),
+    networkId: deployment.networkId === 1 ? 1 : 0,
+  });
+  const networkServer = serve({ fetch: createNetworkApp(board).fetch, port: o.ports?.network ?? 0, hostname: "127.0.0.1" });
+  await new Promise((r) => networkServer.once("listening", r));
+  const networkUrl = `http://127.0.0.1:${(networkServer.address() as { port: number }).port}`;
+
   say("Starting the MCP server");
   const buyerAddress = await owner.getChangeAddress();
   const wire = { provider, network, deployment, mandate, agent, buyerAddress };
@@ -335,6 +356,8 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
       relayer: relayerClient(relayerUrl),
       ...chainParts(wire),
       tabs: tabsContext({ ...wire, gatewayUrl, agentSeed: randomBytes(32).toString("hex"), limits: { minHours: timing.tabHours.min, defaultHours: timing.tabHours.default, maxHours: timing.tabHours.max } }),
+      // The agent signs board messages with its own key and pays winners from its own address.
+      network: { client: new NetworkClient(networkUrl), signer: agent, pay: (to, lovelace) => payWinner(chain, agent, to, lovelace), maxRewardLovelace: 20n * ADA, now: () => Date.now() },
       now: () => Date.now(),
       config: { lovelacePerUsd, minPriceLovelace: 2n * ADA, quoteTtlMs: 120_000, orderTtlMs: timing.orderTtlMs, waitMs: timing.buyWaitMs, pollMs: 3_000 },
     },
@@ -367,6 +390,7 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
     mcpToken,
     gatewayUrl,
     relayerUrl,
+    networkUrl,
     ledger,
     gateway,
     priceUsd,
@@ -387,6 +411,8 @@ export async function startServices(p: Provisioned, o: Omit<StackOptions, "index
       gatewayServer.close();
       mcp.close();
       store.close();
+      networkServer.close();
+      networkStore.close();
     },
   };
 }
