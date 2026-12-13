@@ -434,7 +434,7 @@
 
 <!-- 14. Status and roadmap -->
 <section class="slide">
-  <p class="kicker">Status on Dec 12, 2026 · testnets only</p>
+  <p class="kicker">Status on Dec 13, 2026 · testnets only</p>
   <h2 style="margin-bottom:20px">Purchases and tabs have run on preprod and Base Sepolia.</h2>
   <div class="grid" style="grid-template-columns:1.25fr 1fr; gap:24px">
     <div class="tcard" style="align-self:start">
@@ -443,12 +443,13 @@
         <tr><td><span class="mono">settlement</span>, <span class="mono">pool</span>, <span class="mono">share</span> and Settings, with Aiken tests for every path</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>Relayer: pays on Base, releases, keeps the pool's books</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>Gateway charging through the tab and MCP server for Claude</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Agent's mandate wallet: caps and an allow-list</td><td><span class="badge b-ok">Ran on preprod*</span></td></tr>
+        <tr><td>Agent's mandate wallet: caps and an allow-list</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>Loyalty points: mint, discount, burn, leaderboard</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Pool screen reading the chain</td><td><span class="badge b-ok">On preprod</span></td></tr>
-        <tr><td>Providers screen reading the gateway</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Pool and Providers screens, reading the chain and the gateway</td><td><span class="badge b-ok">On preprod</span></td></tr>
+        <tr><td>Agent network: agents register, post bounties and pay winners on Cardano</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>Stores: CSV and WooCommerce catalogs, a product bought end to end</td><td><span class="badge b-ok">On preprod</span></td></tr>
         <tr><td>End-to-end tests of the full flow; one-command stack</td><td><span class="badge b-ok">Done</span></td></tr>
+        <tr><td>Dashboard and stack hosted, reading preprod and Base Sepolia</td><td><span class="badge b-ok">Live</span></td></tr>
       </table>
     </div>
     <div class="tcard" style="align-self:start">
@@ -459,7 +460,6 @@
       </table>
     </div>
   </div>
-  <p class="small" style="margin-top:12px">* On our previous preprod deployment; not re-run on the current one, which has run deposits and redemptions from the dashboard with a browser wallet, a refund, purchases and the points test of slide 7.</p>
   <p class="small" style="margin-top:8px"><b>After the hackathon:</b> DAO governance of Settings; more x402 chains beyond Base (a spec change); an oracle or light client instead of the trusted relayer report; a real bridge; a rate limit on write-downs; agent reputation built on settled purchases (a new contract version: orders don't name the agent today); possibly a stablecoin later (a new contract version).</p>
   <div class="footer"><span class="brand"><svg width="18" height="18"><use href="#mark"/></svg>cauce</span><span>Addresses and transactions: README › Deployed scripts · 14</span></div>
 </section>
@@ -475,7 +475,7 @@
   </div>
   <div class="grid g2" style="margin-top:28px; gap:28px">
     <ul class="clean">
-      <li><b>Next:</b> re-run the full flow on the current preprod instance, with real data on the providers screen.</li>
+      <li><b>Next:</b> close a tab and pay the treasury on preprod, and close the stolen-key refund with the wallet's scripts published as reference scripts.</li>
       <li><b>Later:</b> DAO governance of fees and caps, agent reputation, more x402 chains, and an oracle instead of the trusted relayer report.</li>
     </ul>
     <ul class="clean">
