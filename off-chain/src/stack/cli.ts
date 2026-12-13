@@ -67,6 +67,8 @@ const options = {
   ...(process.env.STORE_STOCK_FILE ? { stockFile: process.env.STORE_STOCK_FILE } : {}),
   // Opt in: keep the agent network across restarts (a SQLite file, e.g. under .stack/ or the host's volume).
   ...(process.env.NETWORK_DB_FILE ? { networkFile: process.env.NETWORK_DB_FILE } : {}),
+  // Opt in: keep the gateway's tabs and paid calls across restarts (a SQLite file, e.g. on the host's volume).
+  ...(process.env.GATEWAY_DB_FILE ? { gatewayFile: process.env.GATEWAY_DB_FILE } : {}),
   ...(process.env.MCP_TOKEN ? { mcpToken: process.env.MCP_TOKEN } : {}),
   say,
 };

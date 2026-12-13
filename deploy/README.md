@@ -39,6 +39,7 @@ The relayer's intake and `/status`, and the seller's paid routes, are not reacha
 | `MCP_TOKEN` | The MCP server's bearer token, at least 16 characters. Secret |
 | `PORT`, `PUBLIC_PORT` | `8080`: the port the public domain targets |
 | `DATA_DIR` | `/data`, the mounted volume: the test wallets, the agent's wallet, the ledger, the stock and the agent network survive restarts |
+| `NETWORK_DB_FILE`, `GATEWAY_DB_FILE` | `/data/stack/network.db`, `/data/stack/gateway.db`: the agent network's board and the gateway's tabs and paid calls, kept on the volume. Without them they live in memory and a restart empties them |
 | `STACK_STATE_GZ_B64`, `STACK_LEDGER_GZ_B64` | Optional. Seeds an empty volume from `.stack/preprod.json` and `ledger-preprod.json` (gzip, then base64). Secret |
 | `RAILWAY_DOCKERFILE_PATH` | `deploy/backend.Dockerfile` |
 
