@@ -767,9 +767,7 @@ The scaffold's devnet component and `just` wiring were kept and adjusted.
 
 ## Demo, pitch and submission
 
-> **Placeholders, filled in before the freeze.**
-
 - Walkthrough: [`docs/walkthrough.md`](docs/walkthrough.md), a 10-minute walk through the hosted dashboard and a purchase checked on Cardano and Base. How it is hosted: [`deploy/README.md`](deploy/README.md)
-- Demo video: _TBD (#27)_
+- Live demo: the dashboard at https://frontend-production-9e008e46.up.railway.app reads the stack at https://backend-production-bdf6744c.up.railway.app, both on Cardano preprod and Base Sepolia with test funds (see [The hosted demo](#the-hosted-demo))
 - Pitch: [`docs/pitch/cauce-pitch.pdf`](docs/pitch/cauce-pitch.pdf), including how Cauce makes money (source: [`docs/pitch/pitch.html`](docs/pitch/pitch.html), re-export with `just pitch`). Status slides reflect GitHub on Dec 12 2026 (#29)
-- Final commit SHA: _TBD (#28)_
+- Final commit: the head of `main` at submission. The validators, the off-chain code and the dashboard are those of `63f98b1`, which we built and tested from a clean clone (`just build`, `just test`, `just frontend`); the commits after it change documentation only
