@@ -68,6 +68,12 @@ bench: _install
 stack: _install
     npx tsx src/stack/cli.ts serve
 
+# Cauce's demo agents on a real agent network board: they register, post bounties,
+# answer them, and one pays its winner on chain. NETWORK_URL names the board;
+# MNEMONIC (in .env.local) funds the posters. Test networks only.
+network-seed: _install
+    npx tsx src/network/seed.ts
+
 # Run that stack and drive it end to end the way an agent would: buy a call paid
 # on Base, check the pool's books, use a prepaid tab, and refund a failed
 # purchase. Exits non-zero if anything differs.
