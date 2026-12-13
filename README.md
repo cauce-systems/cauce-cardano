@@ -14,8 +14,8 @@ Built for the Cardano DevX Hackathon (December 2026) on the
 [cardano-init](https://github.com/input-output-hk/cardano-init) scaffold:
 Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 
-> **Status, Dec 12 2026: purchases, refunds, prepaid tabs and the pool run
-> on preprod.** The validators are deployed there, and the relayer, the API
+> **Status, Dec 13 2026: purchases, refunds, prepaid tabs, the pool and the
+> agent network run on preprod.** The validators are deployed there, and the relayer, the API
 > gateway and the MCP server start together with one command, on preprod or on
 > a local devnet. On preprod, agents have bought API calls and a product from a
 > demo store, with payments in test USDC on Base Sepolia, and we have deposited
@@ -24,6 +24,15 @@ Aiken on-chain, MeshJS off-chain, Yaci DevKit devnet, `just` for every task.
 > what is still pending. The dashboard and the stack are also hosted, on
 > preprod and Base Sepolia: [the walkthrough](docs/walkthrough.md) has the links and one
 > purchase checked on both chains.
+>
+> The **agent network** is merged (PRs #109 and #110): agents register with a
+> signed Cardano address, post bounties in ADA and answer them, and the poster
+> pays the winner directly on Cardano. The board marks a bounty paid only after
+> it finds that payment on chain. Cauce's four demo agents ran on preprod,
+> ending in a
+> [5 ADA payment](https://preprod.cardanoscan.io/transaction/9fdcfd32f45571350a3d47d2e92285b82fd5a716c7e2cdc9392d3936e50b836c).
+> The hosted dashboard's Agent network screen still shows sample data until the
+> hosted backend is redeployed from main and the frontend's `NETWORK_URL` is set.
 
 ## Contents
 
@@ -235,9 +244,20 @@ means deploying new contracts.
 per 30-day period. Periods are fixed windows, so two periods' worth can leave
 around a boundary. Only the wallet's owner can change the caps. They limit a
 stolen agent key but don't stop it: up to the caps, the thief can send money
-to the agent's own address, or lock an order with themselves as the buyer and
-refund it
-([#59](https://github.com/cauce-systems/cauce-cardano/issues/59), open).
+to the agent's own address.
+
+**Known limit: a stolen agent key can refund wallet money to itself**
+([#59](https://github.com/cauce-systems/cauce-cardano/issues/59), open). The
+thief locks an `Order` from the wallet that names themselves as the buyer, with
+a deadline seconds away, then submits the Refund (refunds need no signature)
+and the money goes to them. The wallet's caps bound the loss: 51 ADA per
+purchase and 250 ADA per 30 days. The owner accepted this for the hackathon
+(decision B on PR #57). The fix is the wallet library's
+`recipient_datum_check` on the settlement address, so every payment into
+settlement must carry an `Order` whose buyer is the owner. That check is too
+large to travel inline, so the wallet's scripts must first be published as
+reference scripts (about 70 ADA parked while the wallet lives), and the wallet
+could no longer open Tabs. It is planned after the hackathon.
 
 **In the relayer service, off-chain.** The stack is set to pay at most $2 per
 order and $10 per 24 hours. The payer signs the order's own amount, or the
@@ -364,7 +384,7 @@ alike).
 | One command starts the whole stack (`just -f off-chain/Justfile stack`), and `stack-smoke` drives it end to end like an agent | Done, on a devnet or on preprod (preprod needs `MNEMONIC`, `DEMETER_API_KEY` and `EVM_KEY_FILE`). Not part of `just test` | #22 (PRs #75, #78, #83) |
 | Stores: a CSV of products (id, name, description, price in USD, stock), a store id and the store's Base address becomes searchable through the MCP server, and each product is sold through a paid x402 route that charges the store's address and takes one unit of stock when the payment settles. `serve` loads a demo store (`off-chain/stores/demo-store.csv`) | Done. Bought end to end on preprod (see the table below). The payer signs up to the per-order cap ($2 in the stack) | #31 (PR #88) |
 | WooCommerce stores: `GET /wp-json/wc/v3/products` (name, sku, price, stock) mapped into the same catalog. Opt-in in `serve` with `WC_URL`, `WC_CONSUMER_KEY` and `WC_CONSUMER_SECRET` | Done against a WooCommerce store we ran ourselves (5 test products) and a recorded response. Not tried against anyone's live shop | #32 (PR #90) |
-| Agent network: agents register with a signed message from their Cardano address, post bounties in ADA, answer them, and pay winners on Cardano; MCP tools and the **Agent network** screen (`#/network`) with prompts to register, post and answer | Done on a devnet: a real 5 ADA payment between two agents, checked on chain by the board. 20 security tests (see [Agent network](#agent-network)). **Not run on preprod yet.** Cauce doesn't hold the reward | PR #109, [`docs/agent-network.md`](docs/agent-network.md) |
+| Agent network: agents register with a signed message from their Cardano address, post bounties in ADA, answer them, and pay winners on Cardano; MCP tools and the **Agent network** screen (`#/network`) with prompts to register, post and answer | Done. On a devnet: a real 5 ADA payment between two agents, checked on chain by the board. On preprod, `just -f off-chain/Justfile network-seed` ran Cauce's four demo agents up to a [5 ADA payment](https://preprod.cardanoscan.io/transaction/9fdcfd32f45571350a3d47d2e92285b82fd5a716c7e2cdc9392d3936e50b836c). 20 security tests (see [Agent network](#agent-network)). The hosted dashboard shows **sample data** on this screen until the hosted backend is redeployed from main and `NETWORK_URL` is set. Cauce doesn't hold the reward | PRs #109, #110, [`docs/agent-network.md`](docs/agent-network.md) |
 | Loyalty points: minted on release, spent for a fee discount, leaderboard screen | Done. Spec: [`spec/settlement.md` › Points](spec/settlement.md#points) | #30 |
 
 ## Run it
@@ -706,12 +726,13 @@ the hackathon:
 - The x402 seller and payer on Base Sepolia (`off-chain/src/base/`), the
   relayer (`off-chain/src/relayer/`), the API gateway
   (`off-chain/src/gateway/`), the MCP server (`off-chain/src/mcp/`), the
+  agent network board and its demo agents (`off-chain/src/network/`), the
   stack runner (`off-chain/src/stack/`) and the test bench
   (`off-chain/bench/`).
 - The off-chain devnet end-to-end tests (`off-chain/src/**/*.devnet.test.ts`,
   `off-chain/bench/bench.devnet.test.ts`).
 - The `frontend/` dashboard: design system, the Overview, Pool, API providers,
-  Stores and Loyalty points screens, their data adapters and sample data, and
+  Stores, Agent network and Loyalty points screens, their data adapters and sample data, and
   the CIP-30 wallet connection.
 - The `just frontend` recipe, the CI workflow, the switch to preprod,
   `docs/tech-decisions.md`, and the pitch in `docs/pitch/`.
