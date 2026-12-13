@@ -60,6 +60,7 @@ export default defineConfig(({ mode }) => {
         GATEWAY_URL: root.GATEWAY_URL ?? "",
         STORES_URL: root.STORES_URL ?? "",
         RELAYER_URL: root.RELAYER_URL ?? "",
+        NETWORK_URL: root.NETWORK_URL ?? "",
       }),
       __BLUEPRINT_TITLES__: JSON.stringify(blueprintTitles()),
     },
